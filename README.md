@@ -1,138 +1,185 @@
-# Demo Viewer (ext-dv)
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Расширение для **Chrome** и **Firefox** (Manifest V3): 2D-повтор демок Counter-Strike прямо в браузере, без сервера.
-Читалка — библиотека [`gdr`](../gdr) (`@gdrjs/*`), подключается из соседней папки (`file:../../../gdr/packages/*`).
+# Demo Viewer
 
-- **Форматы:** CS 1.6 / Half-Life (`HLDEMO`), CS:S и CS:GO (`HL2DEMO`, в т.ч. CS:S 2008 г.), CS2 (`PBDEMS2`); архивы `.zip`, `.rar`
-  (официальный unrar, собранный в WebAssembly — node-unrar-js; в серии из нескольких карт — окно выбора карты), `.gz`, `.bz2`; 7z — нет.
-- **HLTV:** на странице матча hltv.org рядом с «GOTV Demo» появляется кнопка «▶ Смотреть в Demo Viewer». По щелчку открывается
-  вкладка просмотрщика: архив скачивается (сначала прямым запросом с cookie браузера; если HLTV не пускает — загрузку начинает сам
-  браузер, расширение берёт итоговый адрес файла и забирает его с прогрессом, отменив копию браузера; если и это не выходит — файл
-  докачивается в «Загрузки», и его остаётся перетащить в просмотрщик), затем выбор карты серии. Публичного API у HLTV нет: работает
-  только по щелчку на одном матче, без обхода сайта. Разрешения: `downloads`, доступ к `*.hltv.org` (другой хост файла — по запросу). TF2 и Portal — позиции без игрового слоя.
-- **Радар:** игроки (цвет команды, направление взгляда, кольцо здоровья, имя, бомба, ослепление), погибшие, линии убийств, следы.
-  Гранаты: траектория полёта и сама граната — цвет, форма и буква по типу (H — осколочная, F — световая, S — дымовая, M — молотов,
-  D — ложная); зона дыма (радиус по игре) с пунктирной границей и таймером оставшихся секунд, огонь с таймером, разрывы HE и вспышки.
-  Оружие на земле — метки с названием. Настройки контраста: яркость, контраст и цветность карты, размер меток, кнопка «Высокий контраст». Фон — изображение радара карты (своё, из файлов игры; параметры известных карт CS:GO/CS2 подставляются сами,
-  запоминается для карты в IndexedDB) или «карта перемещений», построенная по позициям игроков.
-- **3D:** кнопки «Сверху / 3D» над радаром (клавиша V). Вид сверху — основной; в 3D уровень рисуется WebGL (геометрия карт 1.6 из BSP,
-  у CS2 — пол и стены из навигационной сетки, без пакета — плитки там, где ходили игроки), радар ложится на пол, крыши над
-  выбранным игроком срезаются. Перетаскивание — поворот, Shift/правая кнопка — сдвиг, колесо — ближе/дальше. На виде сверху
-  у карт с уровнями (Nuke, Train, Vertigo) показывается уровень выбранного игрока, игроки другого уровня — бледные со стрелкой ▲/▼.
-- **3D, рентген и капсулы:** кнопка «Рентген» / клавиша X — стены полупрозрачные, видно, кто за ними. Игроки в 3D — капсулы размером
-  хитбокса (стоя 72, присед 54 в Source и 36 в 1.6, в прыжке — поднята над полом); закрытые стенами части капсул видны бледно.
-  Когда выбран игрок для слежения, всё между камерой и ним вырезается (конус к камере), крыши над ним срезаются.
-- **Сплит-экран:** кнопка ⊞ над видом — до 12 окон в 1–4 колонках. У каждого окна (⚙ слева внизу) свои настройки: вид (сверху /
-  3D / глаза), игрок для слежения, рентген (как в «Вид» / вкл. / выкл.), высота (доля колонки 1–6), колонка и порядок; окно можно
-  закрыть (первое — нельзя). Щелчок по окну делает его активным (жёлтая рамка): клавиши V/X/C/F/Esc, кнопки над видом и щелчки в
-  таблице действуют на него, звук слышен ушами его игрока. Карта, маршрут, звуки на карте и подсказки — общие для всех окон.
-  Раскладка и настройки окон запоминаются (игрок — по имени).
-- **Миникарта:** в настройках окна (⚙) — вид сверху в правом верхнем углу: радар уровня выбранного игрока, игроки, дым, бомба,
-  конус взгляда выбранного игрока; удобно в 3D и «глазах». Килфид перенесён влево под кнопки вида.
-- **Выбор игрока:** ○/◉ у имени в таблице и в окне Tab — следить в активном окне (щелчок по строке таблицы — то же).
-- **Уведомления:** ошибки и предупреждения закрываются ✕ и исчезают сами (ошибки через 12 с, предупреждения через 8 с; полоска
-  внизу показывает оставшееся время, при наведении — пауза).
-- **Свободная камера:** кнопка «Свободная» / клавиша G (Esc — выйти) — полёт по карте сквозь стены: W A S D — вперёд/влево/назад/вправо
-  (вперёд — куда смотрит камера, в т.ч. вверх-вниз), Q / E — вниз / вверх, Shift — в 3 раза быстрее, Alt — медленнее, перетаскивание
-  мышью — обзор, колесо — вперёд/назад. Стартует оттуда, куда смотрел 3D-вид (или из глаз игрока); крыши не срезаются; внизу —
-  подсказка и координаты. Есть и в настройках окна (вид «Свободная»).
-- **Глаза (от первого лица):** кнопка «Глаза» / клавиша C (Esc — выйти; [ и ] — предыдущий / следующий живой игрок; если игрок
-  не выбран — берётся ближайший к центру вида) — 3D-камера в глазах выбранного игрока: позиция глаз (64 ед.,
-  присед — 46 / 30 в 1.6), направление взгляда (yaw/pitch из демки, интерполированы), поле зрения как в игре (90° по горизонтали
-  при 4:3, на широком экране шире). Видны только те игроки и предметы, до которых есть прямая видимость (по геометрии карты); дым —
-  облака, внутри облака всё серое; ослепление — белая засветка, гаснущая к концу; прицел и строка состояния (HP, броня, оружие,
-  присед/прыжок). Условно: нет отдачи, прицела снайперки, моделей рук и оружия.
-- **Стойка:** на виде сверху — ▼ в метке (присел), ▲ и пунктирное кольцо (в воздухе); в таблице — те же значки. Источник: флаги
-  `m_fFlags` (CS:GO/CS2/CS:S), анимация `gaitsequence`/`usehull` (1.6).
-- **Флешки:** у ослеплённого — белый ореол (сила по длительности), дуга и число оставшихся секунд; в таблице ✷ с секундами
-  (подсказка: кем и на сколько), в событиях «X ослепил Y на N с». CS:GO/CS2 — событие `player_blind`, CS:S — `m_flFlashDuration`
-  (виновник — последняя взорвавшаяся флешка); HLTV 1.6 ослепление не пишет.
-- **Маршрут (Ctrl+щелчок):** первая точка — игрок (в таблице или на радаре), дальше — игроки, оружие на земле (в т.ч. набор сапёра
-  в 1.6) и C4, до 4 точек. Кратчайший по времени путь с учётом высоты: лестницы, ступени, спуски, прыжки. Панель: расстояние в 3D,
-  по земле, подъём и спуск, время бегом и шагом (Shift) со скоростью оружия в руках, отрезки по точкам. Если последняя точка — заложенная
-  C4: сколько до взрыва (точно, если в раунде бомба взорвалась, иначе ≈ по таймеру игры: 1.6 — 35 с, CS:S — 45, CS:GO/CS2 — 40),
-  время разминирования (10 с, с набором 5 — набор у игрока или подобран по пути) и итог «успевает, запас N с / не успевает на N с»
-  бегом и шагом. Источник: сетка проходимости карты (1.6), навигационная сетка (CS2) или перемещения игроков в демке.
-- **Tab — статистика:** пока держите Tab, поверх вида — счёт, раунд и его время, C4 (сколько до взрыва / у кого), полоса раундов
-  (победитель и как: ✕ — все убиты, ✹ — взрыв, ✂ — разминирование, ◷ — время, ☺ — заложники, ⚑ — сдача; щелчок — перейти),
-  по командам: живые и деньги, у игроков HP/броня, деньги, инвентарь, У/С/П, +/−, HS%, ADR и урон гранатами (если в демке есть урон),
-  ослеплённые противники, первые убийства/смерти, раунды с 2+ убийствами, брошенные гранаты, убийства и урон в раунде, состояние
-  (мёртв, ослеплён, присел, в прыжке, C4); ниже — убийства текущего раунда. Короткое нажатие Tab (или 📌) закрепляет окно, Tab/Esc —
-  закрыть. Щелчок по раунду в полосе — открыть его статистику (прошедшие — на конец раунда, будущие — наперёд, бледные),
-  двойной щелчок — перейти к раунду.
-- **Информация игрока (Tab → щелчок по игроку):** боковая панель «что он мог знать» за выбранный раунд, от начала до конца, с отметкой
-  «сейчас»: будущее — бледным (opacity 0,5), прошлое — обычным, текущее — подсвечено. Пункты: видел противника (конус обзора
-  90° в 1.6/CS:S и 106° в CS:GO/CS2, до 3000 ед., прямая видимость по геометрии карты — BSP в 1.6, стены навсетки в CS2, — не сквозь
-  дым и не будучи ослеплённым; расстояние, сторона, сколько секунд, ближе всего), противник за дымом в поле зрения, радар (противника
-  видел тиммейт — кто именно), слышал (шаги, прыжки, выстрелы ×N, гранаты, C4 — расстояние, сторона, этаж, приглушённо), ослеплён
-  (кем, на сколько), урон (сколько, от кого, откуда), увидел оружие на земле / C4, килфид и бомба, собственная смерть. Фильтры по видам.
-  ⏵ (или щелчок по пункту) — перейти к моменту за 0,6 с до него, следить за игроком и показать на радаре его конус обзора, линию к
-  источнику (сплошная — видел/урон/предмет, пунктир — слышал/радар/дым) и пульсирующую метку; для радара — ещё линия от заметившего
-  тиммейта. Это оценка при усреднённых настройках: реальные FOV, разрешение, громкость и внимание игрока неизвестны.
-- **Звук:** выстрелы (по оружию), шаги, прыжки и приземления, гранаты, бомба (установка, писк, разминирование, взрыв), смерти и хедшоты,
-  радио в конце раунда. Шаги библиотека выводит из движения (бег ≥140 ед./с по земле, примерно каждые 80 ед.; шаг с Shift и присед — тихие),
-  слышны до 1100 ед. Если выбран игрок, звук — как его слышит он: направление вокруг головы (HRTF: спереди/сзади/сбоку), свои шаги и
-  выстрелы рядом, звуки с другого этажа (разница высот >110 ед.) приглушены и без верхов. Без выбора — от центра экрана, стерео.
-- **Звуки на карте** (Вид → «Звуки на карте»): у каждого звука — значок в точке источника (вспышка; у шагов — следы), подпись
-  «что · кто» (оружие, граната, C4) и волна цвета команды/гранаты, которая за 0,45 с доходит до границы слышимости (выстрелы 2600 ед.,
-  шаги 1100), а затем граница пунктиром гаснет. Работает и на паузе (последние 1,3 с). При слежении за игроком: линия от него к каждому
-  звуку, который он слышит (пунктир — через этаж, приглушённо), дуга-«компас» вокруг него в сторону звука, неслышимые звуки бледные,
-  и панель «Слышит …»: давность, что, кто (или «сам»), расстояние, направление относительно взгляда (спереди / сзади слева …),
-  сверху/снизу, приглушённо. Наборы звуков CS2 (для CS:GO/CS2)
-  и 1.6 (для 1.6 и CS:S). Кнопка 🔊 и громкость — рядом со скоростью; при скорости выше 4× звук молчит.
-  В CS:S 2008 SourceTV не пишет событий выстрелов — там звучат только гранаты, бомба, смерти и раунды.
-- **Пакет карт** (`tools/mappack`, ~7 МБ): радары, геометрия и навигация 25 карт 1.6 и 13 карт CS2, звуки. Радар из пакета
-  подставляется сам, если для карты не задано своё изображение. Это производные от файлов Valve — для публикации в каталогах
-  расширений нужно учитывать их права.
-- **Панели:** сведения о демке, счёт и таблица команд на текущий момент (У/С/П/ГШ, полный инвентарь — оружие в руках выделено, гранаты по штукам,
-  C4, набор сапёра, броня/шлем, деньги, HP; в HLTV-демках 1.6 инвентаря нет — только оружие в руках), события (убийства / всё / чат)
-  с переходом по щелчку, шкала времени с раундами (цвет — победитель, значок — как выигран; подсказка при наведении), убийствами и бомбой.
-- **Управление:** Пробел — пуск/пауза, ←/→ — 5 с, Shift+←/→ — раунд, +/− — скорость, F — вся карта, колесо — масштаб, перетаскивание — сдвиг,
-  щелчок по игроку (на радаре или в таблице) — следить, V — 3D, X — рентген, Tab (держать) — статистика.
-- **Языки:** английский и русский (выбор запоминается; по умолчанию — язык браузера). **Темы:** светлая и тёмная (по умолчанию — системная).
-- Разбор идёт в Web Worker с полосой прогресса; демка 260 МБ (CS:GO 128 тиков) — ~20 с.
-- **Производительность:** поиск событий по времени — двоичный (без проходов по всей демке на каждый кадр), таблица, журнал звуков и HUD
-  перестраиваются только при изменении, шкала времени рисуется из готового слоя, фон радара с настройками контраста фильтруется один раз
-  и выводится только видимой частью, большие круги звука не рисуются за экраном и без пунктира. Звук: не больше 24 голосов (тихие
-  уступают громким), HRTF — только для 6 самых громких. 3D: не больше ~2,5 Мпикс и автоматическое снижение разрешения WebGL, если
-  кадры идут медленнее ~38 к/с. При потере WebGL-контекста (сброс драйвера, нехватка памяти) 3D восстанавливается само, ошибка
-  показывает причину. Замеры кадра: `window.__dv.perf` (мс по частям).
+A **Chrome** and **Firefox** extension (Manifest V3) that replays Counter-Strike demos right in the browser — no server, no
+upload, no game install. Top-down radar, 3D map, first-person view, split screen, sounds, statistics and "what could this
+player know" analysis for **CS 1.6, CS:S, CS:GO and CS2**.
 
-## Сборка
+Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr) (`@gdrjs/*`), linked from the neighbouring
+folder (`file:../../../gdr/packages/*`).
 
+![Demo Viewer: CS 1.6 on de_nuke — first person on top, 3D x-ray map below](docs/screenshots/overview.webp)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Radar](docs/screenshots/radar.webp) | ![3D](docs/screenshots/3d.webp) |
+| **Radar** — players, view cones, HP, weapons, grenades with flight paths, smoke and fire timers, kill lines | **3D** — the level in WebGL, the radar on the floor, roofs cut away above the followed player |
+| ![X-ray](docs/screenshots/xray.webp) | ![Eyes](docs/screenshots/eyes.webp) |
+| **X-ray** — see-through walls, players as hitbox capsules (standing / crouching / in the air) | **Eyes** — first person: what the player sees, smoke, flash white-out, crosshair, state line |
+| ![Death cam](docs/screenshots/deathcam.webp) | ![Split screen](docs/screenshots/split.webp) |
+| **Death cam** — after the followed player dies, the view moves to the killer | **Split screen** — up to 12 windows, each with its own view, player and minimap |
+| ![Tab statistics](docs/screenshots/stats.webp) | ![Route](docs/screenshots/route.webp) |
+| **Tab** — full scoreboard of any round and the "what they could know" timeline of a player | **Route (Ctrl+click)** — the fastest path to a player, a weapon or the C4: time running / walking, defused in time or not |
+| ![Sounds](docs/screenshots/sound.webp) | ![Free camera](docs/screenshots/free.webp) |
+| **Sounds on the map** — waves out to the hearing range, what the followed player hears and from where | **Free camera** — fly through the map with W A S D / Q E |
+| ![Light theme](docs/screenshots/light.webp) | |
+| **Light and dark themes**, English and Russian | |
+
+## Features
+
+- **Formats:** CS 1.6 / Half-Life (`HLDEMO`), CS:S and CS:GO (`HL2DEMO`, including CS:S from 2008), CS2 (`PBDEMS2`). Archives:
+  `.zip`, `.rar` (the official unrar built to WebAssembly — node-unrar-js; a series of maps opens a map picker), `.gz`, `.bz2`;
+  7z is not supported. TF2 and Portal: positions only, no game layer.
+- **HLTV:** on a hltv.org match page a **▶ Watch in Demo Viewer** button appears next to "GOTV Demo". It opens the viewer and
+  downloads the archive: first directly with the browser's cookies; if HLTV refuses, the browser starts the download and the
+  extension takes the final file address and fetches it with progress; as the last resort the file lands in Downloads and can be
+  dropped into the viewer. Then the map of the series is chosen. HLTV has no public API: it works only on a click on one match and
+  never crawls the site. Permissions: `downloads`, access to `*.hltv.org` (another file host is asked for when needed).
+- **Radar:** players (team color, view direction, HP ring, name, bomb, blindness), the dead, kill lines, trails. Grenades: the
+  flight path and the grenade itself — color, shape and letter by type (H — HE, F — flash, S — smoke, M — molotov, D — decoy); the
+  smoke area (game radius) with a dashed border and a seconds-left timer, fire with a timer, HE and flash bursts. Weapons on the
+  ground with names. Contrast settings: map brightness, contrast and saturation, marker size, a **High contrast** button.
+  Background: the map's radar image (from the map pack, or your own from the game files — parameters of known CS:GO / CS2 maps are
+  filled in and remembered per map in IndexedDB) or a "movement map" built from player positions. Maps with levels (Nuke, Train,
+  Vertigo) show the level of the followed player; players on another level are faded with ▲ / ▼.
+- **3D:** **Top / 3D** above the view (key V). The level is drawn with WebGL (BSP geometry for 1.6, floor and walls from the
+  navigation mesh for CS2; without the map pack — tiles where players walked), the radar lies on the floor, roofs above the
+  followed player are cut away and everything between the camera and them is carved out. Drag — rotate, Shift / right button —
+  pan, wheel — zoom.
+- **X-ray and capsules:** **X-ray** / key X — translucent walls. Players in 3D are hitbox-sized capsules (standing 72, crouching
+  54 in Source and 36 in 1.6, lifted in a jump); the parts hidden by walls are drawn faded.
+- **Eyes (first person):** **Eyes** / key C (Esc — leave; [ and ] — previous / next alive player; without a chosen player the one
+  nearest to the view center is taken). The camera sits in the player's eyes (64 units; 46 / 30 crouched in Source / 1.6) and looks
+  along the demo's yaw / pitch (interpolated) with the game's field of view (90° horizontal at 4:3, wider on wide screens). Only
+  players and items in line of sight (by the map geometry) are shown; smoke is a cloud, grey inside; a flash is a white-out that
+  fades; a crosshair and a state line (HP, armor, weapon, crouch / jump). Approximate: no recoil, scopes, hands or weapon models.
+- **Death cam:** in Eyes, 1.5 s after the followed player dies the view moves to the killer (and on to the killer's killer).
+  Seeking back or a new round returns to the player. View → "Eyes: after death, look through the killer" turns it off.
+- **Free camera:** **Free** / key G (Esc — leave) — fly through walls: W A S D — forward / left / back / right (forward is where the
+  camera looks, up and down included), Q / E — down / up, Shift — 3× faster, Alt — slower, drag — look, wheel — forward / back. It
+  starts where the 3D view (or the player's eyes) looked from; a hint with the coordinates is shown at the bottom.
+- **Split screen:** the ⊞ button — up to 12 windows in 1–4 columns. Each window (⚙ bottom left) has its own view (top / 3D / eyes /
+  free), followed player, x-ray (as in View / on / off), height (share of the column, 1–6), column and order, and an optional
+  **minimap** (top view in the top right corner: the level of the followed player, players, smoke, bomb, view cone). A click makes a
+  window active (yellow frame): keys, view buttons and table clicks act on it, and you hear with the ears of its player. The layout
+  is remembered (players by name).
+- **Stance:** ▼ in the marker (crouching), ▲ and a dashed ring (in the air); the same icons in the table. Source: `m_fFlags`
+  (CS:GO / CS2 / CS:S), the `gaitsequence` / `usehull` animation (1.6).
+- **Flashes:** a blinded player gets a white halo (strength by duration), an arc and the seconds left; ✷ with seconds in the table
+  (tooltip: by whom and how long); "X flashed Y for N s" in the events. CS:GO / CS2 — the `player_blind` event, CS:S —
+  `m_flFlashDuration` (the thrower is the last flash that went off); 1.6 HLTV demos do not record blindness.
+- **Route (Ctrl+click):** the first point is a player (in the table or on the radar), then players, weapons on the ground (the
+  defuse kit in 1.6 too) and the C4, up to 4 points. The fastest path with heights: ladders, stairs, drops, jumps. The panel shows
+  the 3D distance, the ground distance, climb and descent, the time running and walking (Shift) at the speed of the weapon in hand,
+  and the legs. When the last point is a planted C4: the time to the explosion (exact when the bomb went off in that round,
+  otherwise ≈ by the game timer: 1.6 — 35 s, CS:S — 45, CS:GO / CS2 — 40), the defuse time (10 s, 5 with a kit — carried or picked up
+  on the way) and the verdict "in time, N s to spare / late by N s" running and walking. Source: the walk grid of the map (1.6), the
+  navigation mesh (CS2) or player movement in the demo.
+- **Tab — statistics:** while Tab is held, over the view: the score, the round and its time, the C4 (time to explosion / who has
+  it), the round bar (winner and how: ✕ — all killed, ✹ — bomb exploded, ✂ — defused, ◷ — time ran out, ☺ — hostages, ⚑ —
+  surrender; click — open that round), per team: alive and money; per player: HP / armor, money, inventory, K / D / A, +/−, HS%,
+  ADR and grenade damage (when the demo has damage), enemies flashed, opening kills / deaths, multi-kill rounds, grenades thrown,
+  kills and damage in the round, state (dead, blinded, crouching, in the air, C4); below — the kills of the round. A short tap on Tab
+  (or 📌) pins the window, Tab / Esc closes it. Past rounds show their end, future ones are shown ahead and faded; double click —
+  go to the round.
+- **What a player could know (Tab → click a player):** a sidebar over the chosen round from start to end with a "now" mark: the
+  future faded, the past normal, the current highlighted. Entries: saw an enemy (view cone 90° in 1.6 / CS:S and 106° in CS:GO /
+  CS2, up to 3000 units, line of sight by the map geometry — BSP in 1.6, nav-mesh walls in CS2 — not through smoke and not while
+  blinded; distance, side, how long, closest), an enemy behind smoke in view, radar (a teammate saw the enemy — which one), heard
+  (steps, jumps, shots ×N, grenades, the C4 — distance, side, floor, muffled), blinded (by whom, how long), damage (how much, from
+  whom, from where), saw a weapon on the ground / the C4, the kill feed and the bomb, their own death. Filters by kind. ⏵ (or a
+  click on an entry) jumps to 0.6 s before it, follows the player and shows on the radar their view cone, a line to the source
+  (solid — seen / damage / item, dashed — heard / radar / smoke) and a pulsing mark; for radar, also a line from the teammate who
+  spotted it. It is an estimate with average settings: the player's real FOV, resolution, volume and attention are unknown.
+- **Sound:** shots (per weapon), steps, jumps and landings, grenades, the bomb (plant, beeps, defuse, explosion), deaths and
+  headshots, round-end radio. Steps are derived from movement (running ≥140 u/s on the ground, about every 80 units; walking with
+  Shift and crouching are silent) and are heard up to 1100 units. With a followed player you hear what they hear: direction around
+  the head (HRTF: front / back / sides), their own steps and shots close, sounds from another floor (height difference >110 units)
+  muffled. Without one — from the screen center, in stereo. 🔊 and the volume are next to the speed; above 4× it is silent. CS:S 2008
+  SourceTV demos have no shot events: only grenades, the bomb, deaths and rounds sound there.
+- **Sounds on the map** (View → "Sounds on the map"): each sound gets an icon at the source (a flash; footprints for steps), a label
+  "what · who" and a wave in the team / grenade color that reaches the hearing range in 0.45 s (shots 2600 units, steps 1100), after
+  which the dashed border fades. Works on pause too (the last 1.3 s). With a followed player: a line to every sound they hear
+  (dashed — through a floor, muffled), a "compass" arc around them towards the sound, unheard sounds faded, and the **Heard by …**
+  panel: how long ago, what, who (or "self"), distance, direction relative to the view (ahead / behind-left …), above / below,
+  muffled.
+- **Map pack** (`tools/mappack`, ~7 MB): radar images, geometry and navigation of 25 CS 1.6 maps and 13 CS2 maps, and sounds (the
+  CS2 set for CS:GO / CS2, the 1.6 set for 1.6 and CS:S). They are derived from Valve's files — keep their rights in mind when
+  publishing the extension in stores.
+- **Panels:** demo info; the score and the team table at the current moment (K / D / A / HS, the full inventory — the weapon in hand
+  highlighted, grenades by count, C4, defuse kit, armor / helmet, money, HP; 1.6 HLTV demos have no inventory, only the weapon in
+  hand); events (kills / all / chat) with a jump on click; the timeline with rounds (color — winner, icon — how it was won), kills
+  and the bomb. ○ / ◉ next to a name (in the table and the Tab window) follows the player in the active window.
+- **Notifications:** errors and warnings close with ✕ and disappear by themselves (errors after 12 s, warnings after 8 s; a bar shows
+  the time left, hovering pauses it).
+- **Keys:** Space — play / pause, ← / → — 5 s, Shift+← / → — round, + / − — speed, F — whole map, wheel — zoom, drag — pan, click a
+  player (radar or table) — follow, V — 3D, X — x-ray, C — eyes, G — free camera, [ / ] — other player, Tab (hold) — statistics,
+  Ctrl+O — open a demo.
+- **Languages:** English and Russian (remembered; the browser language by default). **Themes:** light and dark (system by default).
+- Parsing runs in a Web Worker with a progress bar; a 260 MB demo (CS:GO, 128 tick) takes ~20 s.
+- **Performance:** time lookups are binary searches (no pass over the demo per frame); the table, the sound log and the HUD are
+  rebuilt only on change; the timeline is drawn from a cached layer; the radar background with contrast settings is filtered once
+  and only its visible part is drawn; sound circles off screen are skipped. Audio: at most 24 voices (quiet ones give way to loud
+  ones), HRTF only for the 6 loudest. 3D: at most ~2.5 Mpx and an automatically lower WebGL resolution when frames are slower than
+  ~38 fps. A lost WebGL context (driver reset, out of memory) is restored by itself, and the error shows the cause. Frame timings:
+  `window.__dv.perf` (ms per part).
+
+## Build
+
+```sh
+cd ../gdr && npm install          # once: the reader library (and its tests)
+cd ../ext-dv && npm install
+npm run build                     # dist/chrome, dist/firefox and zip archives
+npm run dev                       # rebuild on changes
 ```
-cd ..\gdr && npm install          # один раз: зависимости библиотеки (для её тестов)
-cd ..\ext-dv && npm install
-npm run build                     # dist/chrome, dist/firefox и zip-архивы
-npm run dev                       # пересборка при изменениях
-```
 
-Chrome: `chrome://extensions` → режим разработчика → «Загрузить распакованное» → `apps/extension/dist/chrome`.
-Firefox: `about:debugging` → «Этот Firefox» → «Загрузить временное дополнение» → `apps/extension/dist/firefox/manifest.json`.
+Chrome: `chrome://extensions` → Developer mode → **Load unpacked** → `apps/extension/dist/chrome`.
+Firefox: `about:debugging` → **This Firefox** → **Load Temporary Add-on…** → `apps/extension/dist/firefox/manifest.json`.
 
-## Проверка
+## Checks
 
-```
+```sh
 npm run typecheck
-npm test                          # vitest: словари, состояние повтора, манифесты, сборка
-npm run test:e2e                  # Chromium с расширением: открытие CS2 и CS 1.6 из ..\demo (или $GDR_SAMPLES)
+npm test                          # vitest: dictionaries, replay state, manifests, build
+npm run test:e2e                  # Chromium with the extension: opens CS2 and CS 1.6 demos from ../demo (or $GDR_SAMPLES)
 npm run lint:firefox              # web-ext lint
+npm run screenshots               # README screenshots → docs/screenshots (English UI, demos from ../demo or $GDR_SAMPLES)
 ```
 
-Для e2e нужен Chromium с поддержкой `--load-extension`: `npm run test:e2e:install` (Playwright) или `CHROME_PATH` к Chrome for Testing.
+e2e tests and screenshots need a Chromium that supports `--load-extension`: `npm run test:e2e:install` (Playwright) or
+`CHROME_PATH` pointing at Chrome for Testing.
 
-## Устройство
+## Layout
 
 ```
 apps/extension/
-  manifests/        base + chrome/firefox (слияние при сборке)
+  manifests/        base + chrome / firefox (merged at build time)
   public/           _locales (en, ru), icons
-  viewer.html       основная страница (вкладка)      popup.html — кнопка «Открыть»
-  src/viewer/       main.ts (страница), worker.ts (разбор), radar.ts (холст), timeline.ts, state.ts (состояние на момент t),
-                    overview.ts (изображения радаров), i18n.ts, theme.ts, format.ts, viewer.css
-  src/background.ts меню на значке
+  viewer.html       the viewer page (a tab)        popup.html — the "Open" button
+  src/viewer/       main.ts (page), worker.ts (parsing), radar.ts (canvas and 3D), gl3d.ts (WebGL), panes.ts (split screen),
+                    timeline.ts, state.ts (replay state at time t), knowledge.ts (what a player could know), nav.ts (routes),
+                    sound.ts, overview.ts (radar images), archive.ts (zip / rar / gz / bz2), hltvdl.ts (HLTV downloads),
+                    i18n.ts, theme.ts, format.ts, viewer.css
+  src/background.ts the toolbar menu
+  src/hltv.ts       the button on hltv.org match pages
   scripts/          build, dev, manifest, zip
   test/, e2e/
+docs/screenshots/   README images (tools/screenshots.mjs)
+tools/mappack/      the map and sound pack
 ```
 
-Сборка берёт исходники `@gdrjs/*` напрямую (условие `gdr-source`), собирать `gdr` заранее не нужно; `GDR_FROM=dist` — из собранных `dist`.
+The build takes the `@gdrjs/*` TypeScript sources directly (the `gdr-source` condition), so `gdr` does not need to be built
+first; `GDR_FROM=dist` uses the built `dist` instead.
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

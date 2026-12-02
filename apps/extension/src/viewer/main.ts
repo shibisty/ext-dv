@@ -1485,4 +1485,4 @@ redraw();
 void startHltv();
 
 // for end-to-end tests: route points and the radar state
-(window as unknown as { __dv: unknown }).__dv = { perf, get radar() { return radar; }, panes: () => panes, toggleTarget, bombAt: (tm: number) => (rep ? bombAt(rep, tm) : null), time: () => time };
+(window as unknown as { __dv: unknown }).__dv = { perf, get radar() { return radar; }, panes: () => panes, toggleTarget, bombAt: (tm: number) => (rep ? bombAt(rep, tm) : null), time: () => time, seek, setPlaying, follow: (id: number | null) => followInActive(id), get rep() { return rep; }, setView: setPaneView, setXray, setFree, showStats, renderStats };

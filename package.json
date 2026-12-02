@@ -19,6 +19,7 @@
     "test:e2e": "npm run test:e2e -w dv-extension",
     "test:e2e:install": "npm run e2e:install -w dv-extension",
     "lint:firefox": "npm run lint:firefox -w dv-extension",
+    "screenshots": "npm run build && node tools/screenshots.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run lint:firefox"
   },
   "devDependencies": {

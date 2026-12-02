@@ -1069,15 +1069,15 @@ export class Radar {
     roundRect(g, cx - tw / 2, h - 34, tw, 24, 6); g.fill();
     g.fillStyle = p.team === 2 ? C.t : C.ct;
     g.fillText(txt, cx, h - 17);
-    // looking through the killer's eyes: whose death brought us here
+    // looking through the killer's eyes: whose death brought us here (at the top, under the score)
     if (this.follow !== null && p.id !== this.follow) {
       const who = tr('fp.spec', { victim: rep.players[this.follow]?.name ?? '' });
       g.font = '600 12px system-ui, sans-serif';
       const vw = g.measureText(who).width + 18;
       g.fillStyle = 'rgba(0,0,0,0.55)';
-      roundRect(g, cx - vw / 2, h - 62, vw, 22, 6); g.fill();
+      roundRect(g, cx - vw / 2, 74, vw, 22, 6); g.fill();
       g.fillStyle = '#e6e6e6';
-      g.fillText(who, cx, h - 46);
+      g.fillText(who, cx, 90);
     }
     if (!(p.flags & PF.Alive)) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 0, w, h); }
     g.restore();
