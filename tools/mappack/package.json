@@ -1,0 +1,20 @@
+{
+  "name": "dv-mappack",
+  "private": true,
+  "type": "module",
+  "description": "Builds the map pack of the Demo Viewer from installed games (CS 1.6, CS2): geometry, navigation, radar images, sounds",
+  "scripts": {
+    "build": "vite-node build.ts"
+  },
+  "dependencies": {
+    "@gmvjs/codecs": "file:../../../gmv/packages/codecs",
+    "@gmvjs/core": "file:../../../gmv/packages/core",
+    "@gmvjs/source1": "file:../../../gmv/packages/source1",
+    "@gmvjs/source2": "file:../../../gmv/packages/source2",
+    "fzstd": "^0.1.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "vite-node": "^3.2.4"
+  }
+}

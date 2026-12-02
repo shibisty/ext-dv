@@ -1,0 +1,6 @@
+@import '../viewer/viewer.css';
+html,body{height:auto;overflow:visible}
+body{width:290px;padding:12px;font-size:13px}
+header{display:flex;align-items:center;gap:8px;font-size:15px}
+p{margin:10px 0}
+#btnOpen{width:100%;padding:8px}

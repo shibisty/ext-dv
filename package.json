@@ -1,0 +1,31 @@
+{
+  "name": "ext-dv",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Demo Viewer: browser extension for Chrome/Firefox on the gdr library (@gdrjs/*): GoldSrc and Source 1/2 demos",
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "npm run build -w dv-extension",
+    "dev": "npm run dev -w dv-extension",
+    "typecheck": "tsc -p apps/extension/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run test:e2e -w dv-extension",
+    "test:e2e:install": "npm run e2e:install -w dv-extension",
+    "lint:firefox": "npm run lint:firefox -w dv-extension",
+    "check": "npm run typecheck && npm test && npm run build && npm run lint:firefox"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "@types/node": "^22.10.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^3.2.4"
+  }
+}

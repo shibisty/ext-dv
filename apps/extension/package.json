@@ -1,0 +1,26 @@
+{
+  "name": "dv-extension",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "test:e2e": "node scripts/build.mjs && vitest run -c e2e/vitest.config.ts",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox --self-hosted",
+    "e2e:install": "playwright-core install chromium"
+  },
+  "dependencies": {
+    "@gdrjs/all": "file:../../../gdr/packages/all",
+    "@gdrjs/core": "file:../../../gdr/packages/core",
+    "@gdrjs/goldsrc": "file:../../../gdr/packages/goldsrc",
+    "@gdrjs/source1": "file:../../../gdr/packages/source1",
+    "@gdrjs/source2": "file:../../../gdr/packages/source2",
+    "node-unrar-js": "^2.0.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.64.1",
+    "vitest": "^3.2.4",
+    "web-ext": "^8.10.0"
+  }
+}

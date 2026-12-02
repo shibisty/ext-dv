@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — демки CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Повтор демок Counter-Strike в 2D/3D: CS 1.6, CS:S, CS:GO, CS2. Открывает .dem, zip и rar, в том числе со страниц матчей HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Открыть Demo Viewer во вкладке"
+  },
+  "hltvButton": {
+    "message": "▶ Смотреть в Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Скачать архив демки и открыть его в Demo Viewer (расширение)"
+  }
+}

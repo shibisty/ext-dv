@@ -1,0 +1,281 @@
+// Builds the map pack of the Demo Viewer from files collected by collect.sh (CS 1.6 and CS2 installs):
+//   public/maps/index.json             — maps, their overviews, sound sets
+//   public/maps/<game>/<map>.dvm       — gzipped: navigation (grid or areas) and, for GoldSrc, the level mesh
+//   public/maps/<game>/<map>[_lower].webp — overview (radar) images, north up, background transparent
+//   public/sounds/<set>/<id>.ogg       — playback sounds (Opus), needs ffmpeg
+// usage: npm run build -- <collected dir> <extension public dir>
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import sharp from 'sharp';
+import { readResource } from './node_modules/@gmvjs/source2/src/resource';
+import { readKV3 } from './node_modules/@gmvjs/source2/src/kv3';
+import { decodeVtex } from './node_modules/@gmvjs/source2/src/texture';
+import { decodeBmp } from './bmp';
+import { readBsp30 } from './bsp30';
+import { buildGridNav } from './nav16';
+import { readCs2Nav } from './navcs2';
+import { writeDvm, type Section } from './dvm';
+
+const [SRC = '/root/work/src', PUB = '../../apps/extension/public'] = process.argv.slice(2);
+const OUT = join(PUB, 'maps');
+mkdirSync(OUT, { recursive: true });
+
+export interface OverviewMeta { file: string; posX: number; posY: number; scale: number; w: number; h: number; zMin?: number; zMax?: number }
+interface MapEntry { game: string; map: string; file: string; nav: string; overviews: OverviewMeta[]; bytes: number }
+const index: { version: number; maps: MapEntry[]; sounds: Record<string, Record<string, string>> } = { version: 1, maps: [], sounds: {} };
+
+async function webp(rgba: Uint8Array, w: number, h: number, file: string): Promise<void> {
+  await sharp(Buffer.from(rgba), { raw: { width: w, height: h, channels: 4 } }).webp({ quality: 82, alphaQuality: 90 }).toFile(file);
+}
+
+// ---------- CS 1.6 ----------
+async function cs16(): Promise<void> {
+  const dir = join(SRC, 'cs16');
+  if (!existsSync(dir)) return;
+  mkdirSync(join(OUT, 'cs16'), { recursive: true });
+  for (const f of readdirSync(join(dir, 'maps')).filter((f) => /^(de|cs|as)_\w+\.bsp$/.test(f)).sort()) {
+    const map = f.replace(/\.bsp$/, '');
+    const t0 = performance.now();
+    let b;
+    try { b = readBsp30(new Uint8Array(readFileSync(join(dir, 'maps', f)))); } catch (e) { console.log(map, 'skip:', (e as Error).message); continue; }
+    const nav = buildGridNav(b);
+    // level mesh: shared vertices on a 1-unit grid
+    const vmap = new Map<string, number>(), verts: number[] = [], idx: number[] = [];
+    for (let i = 0; i < b.tris.length; i += 3) {
+      const x = Math.round(b.tris[i]!), y = Math.round(b.tris[i + 1]!), z = Math.round(b.tris[i + 2]!);
+      const k = `${x},${y},${z}`;
+      let v = vmap.get(k);
+      if (v === undefined) { v = verts.length / 3; vmap.set(k, v); verts.push(x, y, z); }
+      idx.push(v);
+    }
+    // drop degenerate triangles left by rounding
+    const tri: number[] = [];
+    for (let i = 0; i < idx.length; i += 3) if (idx[i] !== idx[i + 1] && idx[i + 1] !== idx[i + 2] && idx[i] !== idx[i + 2]) tri.push(idx[i]!, idx[i + 1]!, idx[i + 2]!);
+    const overviews: OverviewMeta[] = [];
+    const ovTxt = join(dir, 'overviews', map + '.txt'), ovBmp = join(dir, 'overviews', map + '.bmp');
+    if (existsSync(ovTxt) && existsSync(ovBmp)) {
+      const txt = readFileSync(ovTxt, 'latin1');
+      const zoom = Number(/ZOOM\s+([-\d.]+)/i.exec(txt)?.[1] ?? 1);
+      const o = /ORIGIN\s+([-\d.]+)\s+([-\d.]+)/i.exec(txt);
+      const rot = Number(/ROTATED\s+(\d)/i.exec(txt)?.[1] ?? 1);
+      const ox = Number(o?.[1] ?? 0), oy = Number(o?.[2] ?? 0);
+      const img = decodeBmp(new Uint8Array(readFileSync(ovBmp)));
+      // the most common border color is the background: transparent
+      const counts = new Map<number, number>();
+      for (let x = 0; x < img.width; x++) for (const y of [0, img.height - 1]) { const q = (y * img.width + x) * 4; const k = img.rgba[q]! << 16 | img.rgba[q + 1]! << 8 | img.rgba[q + 2]!; counts.set(k, (counts.get(k) ?? 0) + 1); }
+      const bg = [...counts].sort((a, c) => c[1] - a[1])[0]![0];
+      for (let q = 0; q < img.rgba.length; q += 4) if ((img.rgba[q]! << 16 | img.rgba[q + 1]! << 8 | img.rgba[q + 2]!) === bg) img.rgba[q + 3] = 0;
+      // HLTV overviews: the 1024 side covers 8192 / zoom units; ROTATED 0 images are turned by 90° (checked against demos)
+      const s = 8192 / zoom / img.width, W = 4096 / zoom, H = W * img.height / img.width;
+      let rgba = img.rgba, w = img.width, h = img.height, posX = ox - W, posY = oy + H;
+      if (!rot) {
+        w = img.height; h = img.width; rgba = new Uint8Array(w * h * 4);
+        for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+          const sx = v, sy = img.height - 1 - u, so = (sy * img.width + sx) * 4, d = (v * w + u) * 4;
+          rgba[d] = img.rgba[so]!; rgba[d + 1] = img.rgba[so + 1]!; rgba[d + 2] = img.rgba[so + 2]!; rgba[d + 3] = img.rgba[so + 3]!;
+        }
+        posX = ox - H; posY = oy + W;
+      }
+      await webp(rgba, w, h, join(OUT, 'cs16', map + '.webp'));
+      overviews.push({ file: `cs16/${map}.webp`, posX, posY, scale: s, w, h });
+    }
+    const sections: Section[] = [
+      { name: 'ix', data: nav.ix }, { name: 'iy', data: nav.iy }, { name: 'z', data: nav.z }, { name: 'flags', data: nav.flags },
+      { name: 'walk', data: nav.walk }, { name: 'drop', data: nav.drop }, { name: 'jump', data: nav.jump },
+      { name: 'meshV', data: Int16Array.from(verts) }, { name: 'meshI', data: verts.length / 3 < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri) },
+    ];
+    const meta = { game: 'cs16', map, nav: { kind: 'grid', cell: nav.cell, x0: nav.x0, y0: nav.y0, ladders: nav.ladders }, overviews };
+    const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
+    writeFileSync(join(OUT, 'cs16', map + '.dvm'), bin);
+    index.maps.push({ game: 'cs16', map, file: `cs16/${map}.dvm`, nav: 'grid', overviews, bytes: bin.length });
+    console.log(`cs16 ${map}: ${nav.z.length} cells, ${nav.ladders.length} ladders, ${tri.length / 3} tris, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
+  }
+}
+
+// ---------- CS2 ----------
+function kvText(s: string): Record<string, unknown> {
+  // KeyValues text (overview files): nested blocks, quoted keys and values, // comments
+  const tok = [...s.replace(/\/\/[^\n]*/g, '').matchAll(/"([^"]*)"|([{}])|([^\s{}"]+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
+  let i = 0;
+  const block = (): Record<string, unknown> => {
+    const o: Record<string, unknown> = {};
+    while (i < tok.length && tok[i] !== '}') {
+      const k = tok[i++]!.toLowerCase();
+      if (tok[i] === '{') { i++; o[k] = block(); i++; } else o[k] = tok[i++];
+    }
+    return o;
+  };
+  return block();
+}
+
+async function cs2(): Promise<void> {
+  const dir = join(SRC, 'cs2');
+  if (!existsSync(dir)) return;
+  mkdirSync(join(OUT, 'cs2'), { recursive: true });
+  for (const f of readdirSync(join(dir, 'maps')).filter((f) => f.endsWith('.nav')).sort()) {
+    const map = f.replace(/\.nav$/, '');
+    const nav = readCs2Nav(new Uint8Array(readFileSync(join(dir, 'maps', f))));
+    const idIndex = new Map<number, number>();
+    nav.ids.forEach((id, i) => idIndex.set(id, i));
+    const polyStart = new Uint32Array(nav.polys.length + 1);
+    nav.polys.forEach((p, i) => { polyStart[i + 1] = polyStart[i]! + p.length; });
+    const polyIdx = new Uint32Array(polyStart[nav.polys.length]!);
+    nav.polys.forEach((p, i) => polyIdx.set(p, polyStart[i]!));
+    // connections per side (sides of area i are polyStart[i] … polyStart[i+1]−1)
+    const connStart = new Uint32Array(polyIdx.length + 1), connTo: number[] = [];
+    let side = 0;
+    for (const sides of nav.conns) for (const list of sides) {
+      for (const id of list) { const t = idIndex.get(id); if (t !== undefined) connTo.push(t); }
+      connStart[++side] = connTo.length;
+    }
+    // ladders: the areas near the top and near the bottom
+    const areaZ = (a: number) => { const p = nav.polys[a]!; let z = 0; for (const c of p) z += nav.corners[c * 3 + 2]!; return z / p.length; };
+    const ladders = nav.ladders.map((l) => {
+      const areas = [...new Set(l.areas.map((id) => idIndex.get(id)).filter((a): a is number => a !== undefined))];
+      const top = areas.filter((a) => Math.abs(areaZ(a) - l.top[2]!) < Math.abs(areaZ(a) - l.bottom[2]!));
+      const bottom = areas.filter((a) => !top.includes(a));
+      return { top: l.top.map((v) => Math.round(v)), bottom: l.bottom.map((v) => Math.round(v)), topAreas: top, bottomAreas: bottom };
+    }).filter((l) => l.topAreas.length && l.bottomAreas.length);
+    // overviews
+    const overviews: OverviewMeta[] = [];
+    const ovTxt = join(dir, 'resource/overviews', map + '.txt');
+    if (existsSync(ovTxt)) {
+      const kv = kvText(readFileSync(ovTxt, 'utf8'));
+      const o = (Object.values(kv)[0] ?? {}) as Record<string, unknown>;
+      const posX = Number(o.pos_x), posY = Number(o.pos_y), scale = Number(o.scale);
+      const vs = (o.verticalsections ?? {}) as Record<string, Record<string, string>>;
+      for (const [suffix, sec] of [['', vs.default], ['_lower', vs.lower]] as const) {
+        const vt = join(dir, 'panorama/images/overheadmaps', `${map}${suffix}_radar_psd.vtex_c`);
+        if (!existsSync(vt)) continue;
+        const img = decodeVtex(new Uint8Array(readFileSync(vt)), 1024);
+        await webp(img.rgba, img.width, img.height, join(OUT, 'cs2', `${map}${suffix}.webp`));
+        const k = 1024 / img.width; // a smaller mip covers the same area
+        const ov: OverviewMeta = { file: `cs2/${map}${suffix}.webp`, posX, posY, scale: scale * k, w: img.width, h: img.height };
+        if (sec) { ov.zMin = Number(sec.altitudemin ?? -1e5); ov.zMax = Number(sec.altitudemax ?? 1e5); }
+        overviews.push(ov);
+      }
+    }
+    const sections: Section[] = [
+      { name: 'corners', data: nav.corners }, { name: 'polyStart', data: polyStart }, { name: 'polyIdx', data: polyIdx },
+      { name: 'connStart', data: connStart }, { name: 'connTo', data: Uint32Array.from(connTo) },
+    ];
+    const meta = { game: 'cs2', map, nav: { kind: 'areas', ladders }, overviews };
+    const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
+    writeFileSync(join(OUT, 'cs2', map + '.dvm'), bin);
+    index.maps.push({ game: 'cs2', map, file: `cs2/${map}.dvm`, nav: 'areas', overviews, bytes: bin.length });
+    console.log(`cs2 ${map}: ${nav.polys.length} areas, ${connTo.length} links, ${ladders.length} ladders, ${overviews.length} overviews, ${(bin.length / 1024).toFixed(0)} KB`);
+  }
+}
+
+// ---------- sounds ----------
+/** logical sound → file in CS 1.6 (sound/…) and CS2 (sounds/….vsnd_c) */
+const SOUNDS: Record<string, [string, string]> = {
+  glock: ['weapons/glock18-2.wav', 'weapons/glock18/glock_01'], usp: ['weapons/usp1.wav', 'weapons/usp/usp_01'],
+  usp_s: ['weapons/usp1.wav', 'weapons/usp/usp_01'], hkp2000: ['weapons/usp_unsil-1.wav', 'weapons/hkp2000/hkp2000_01'],
+  p228: ['weapons/p228-1.wav', 'weapons/p250/p250_01'], p250: ['weapons/p228-1.wav', 'weapons/p250/p250_01'],
+  deagle: ['weapons/deagle-2.wav', 'weapons/deagle/deagle_01'], revolver: ['weapons/deagle-1.wav', 'weapons/deagle/deagle_01'],
+  elite: ['weapons/elite_fire.wav', 'weapons/elite/elites_01'], fiveseven: ['weapons/fiveseven-1.wav', 'weapons/fiveseven/fiveseven_01'],
+  cz75a: ['weapons/fiveseven-1.wav', 'weapons/cz75a/cz75_01'], tec9: ['weapons/glock18-2.wav', 'weapons/tec9/tec9_01'],
+  mac10: ['weapons/mac10-1.wav', 'weapons/mac10/mac10_01'], tmp: ['weapons/tmp-1.wav', 'weapons/mp9/mp9_01'], mp9: ['weapons/tmp-1.wav', 'weapons/mp9/mp9_01'],
+  mp5: ['weapons/mp5-1.wav', 'weapons/mp5/mp5_01'], mp5sd: ['weapons/mp5-1.wav', 'weapons/mp5/mp5_01'], mp7: ['weapons/mp5-2.wav', 'weapons/mp7/mp7_01'],
+  ump45: ['weapons/ump45-1.wav', 'weapons/ump45/ump45_01'], p90: ['weapons/p90-1.wav', 'weapons/p90/p90_01'], bizon: ['weapons/mp5-2.wav', 'weapons/bizon/bizon_01'],
+  m3: ['weapons/m3-1.wav', 'weapons/nova/nova-1'], nova: ['weapons/m3-1.wav', 'weapons/nova/nova-1'], xm1014: ['weapons/xm1014-1.wav', 'weapons/xm1014/xm1014-1'],
+  mag7: ['weapons/m3-1.wav', 'weapons/mag7/mag7_01'], sawedoff: ['weapons/m3-1.wav', 'weapons/sawedoff/sawedoff-1'],
+  galil: ['weapons/galil-1.wav', 'weapons/galilar/galil_01'], galilar: ['weapons/galil-1.wav', 'weapons/galilar/galil_01'],
+  famas: ['weapons/famas-1.wav', 'weapons/famas/famas_01'], ak47: ['weapons/ak47-1.wav', 'weapons/ak47/ak47_01'],
+  m4a1: ['weapons/m4a1_unsil-1.wav', 'weapons/m4a1/m4a1_01'], m4a4: ['weapons/m4a1_unsil-1.wav', 'weapons/m4a1/m4a1_01'],
+  m4a1_s: ['weapons/m4a1-1.wav', 'weapons/m4a1/m4a1_silencer_01'], sg552: ['weapons/sg552-1.wav', 'weapons/sg556/sg556_01'],
+  sg556: ['weapons/sg552-1.wav', 'weapons/sg556/sg556_01'], aug: ['weapons/aug-1.wav', 'weapons/aug/aug_01'],
+  scout: ['weapons/scout_fire-1.wav', 'weapons/ssg08/ssg08_01'], ssg08: ['weapons/scout_fire-1.wav', 'weapons/ssg08/ssg08_01'],
+  awp: ['weapons/awp1.wav', 'weapons/awp/awp_01'], g3sg1: ['weapons/g3sg1-1.wav', 'weapons/g3sg1/g3sg1_01'],
+  sg550: ['weapons/sg550-1.wav', 'weapons/scar20/scar20_01'], scar20: ['weapons/sg550-1.wav', 'weapons/scar20/scar20_01'],
+  m249: ['weapons/m249-1.wav', 'weapons/m249/m249_01'], negev: ['weapons/m249-2.wav', 'weapons/negev/negev_01'],
+  knife: ['weapons/knife_slash1.wav', 'weapons/knife/knife_swish_light_01'],
+  he: ['weapons/hegrenade-1.wav', 'weapons/hegrenade/hegrenade_detonate_02'], flash: ['weapons/flashbang-1.wav', 'weapons/flashbang/flashbang_explode1'],
+  smoke: ['weapons/sg_explode.wav', 'weapons/smokegrenade/smoke_emit'], molotov: ['weapons/hegrenade-2.wav', 'weapons/molotov/molotov_detonate_1'],
+  c4_plant: ['weapons/c4_plant.wav', 'weapons/c4/c4_plant'], c4_beep: ['weapons/c4_beep1.wav', 'weapons/c4/c4_beep2'],
+  c4_defused: ['weapons/c4_disarmed.wav', 'weapons/c4/c4_disarmfinish'], c4_explode: ['weapons/c4_explode1.wav', 'weapons/c4/c4_explode1'],
+  death: ['player/die1.wav', 'player/death1'], headshot: ['player/headshot1.wav', 'player/headshot_noarmor_01'],
+  hit: ['player/bhit_kevlar-1.wav', 'player/kevlar1'],
+  step1: ['player/pl_step1.wav', 'player/footsteps/concrete_ct_01'], step2: ['player/pl_step2.wav', 'player/footsteps/concrete_ct_02'],
+  step3: ['player/pl_step3.wav', 'player/footsteps/concrete_ct_03'], step4: ['player/pl_step4.wav', 'player/footsteps/concrete_ct_04'],
+  land: ['player/pl_jump1.wav', 'player/footsteps/land_concrete_01'], jump: ['player/pl_jump2.wav', 'player/footsteps/jump_launch_01'], t_win: ['radio/terwin.wav', ''], ct_win: ['radio/ctwin.wav', ''],
+  bomb_planted: ['radio/bombpl.wav', ''], bomb_defused: ['radio/bombdef.wav', ''],
+};
+
+/** PCM of a CS2 vsnd_c: (rate, channels, samples) from CTRL (KV3) or the 48-byte DATA header; samples follow the blocks */
+function vsndToWav(u8: Uint8Array): { data: Uint8Array; ext: string } {
+  const r = readResource(u8);
+  const end = r.blocks.reduce((a, b) => Math.max(a, b.offset + b.size), 0);
+  let rate = 44100, ch = 1, bits = 16, size = u8.length - end;
+  const ctrl = r.blocks.find((b) => b.type === 'CTRL');
+  const data = r.blocks.find((b) => b.type === 'DATA');
+  if (ctrl) {
+    const s = (readKV3(u8, ctrl.offset, ctrl.offset + ctrl.size) as Record<string, Record<string, unknown>>).m_vSound ?? {};
+    rate = Number(s.m_nRate ?? rate); ch = Number(s.m_nChannels ?? 1);
+    size = Math.min(size, Number(s.m_nStreamingSize ?? size));
+    // MP3 streams are stored as they are
+    if (s.m_nFormat === 'MP3') return { data: u8.slice(end, end + size), ext: 'mp3' };
+    if (s.m_nFormat !== 'PCM16') throw new Error('vsnd format ' + String(s.m_nFormat));
+  } else if (data && data.size >= 48) {
+    const dv = new DataView(u8.buffer, u8.byteOffset + data.offset, 48);
+    rate = dv.getUint16(0, true);
+    const fmt = u8[data.offset + 2]!; ch = u8[data.offset + 3]! || 1;
+    size = Math.min(size, dv.getUint32(24, true) || size);
+    if (fmt === 2) return { data: u8.slice(end, end + size), ext: 'mp3' };
+    if (fmt !== 0) throw new Error('vsnd format ' + fmt);
+  }
+  const wav = new Uint8Array(44 + size), dv = new DataView(wav.buffer);
+  const w4 = (o: number, s: string) => { for (let i = 0; i < 4; i++) wav[o + i] = s.charCodeAt(i); };
+  w4(0, 'RIFF'); dv.setUint32(4, 36 + size, true); w4(8, 'WAVE'); w4(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, ch, true); dv.setUint32(24, rate, true); dv.setUint32(28, rate * ch * (bits / 8), true); dv.setUint16(32, ch * (bits / 8), true);
+  dv.setUint16(34, bits, true); w4(36, 'data'); dv.setUint32(40, size, true);
+  wav.set(u8.subarray(end, end + size), 44);
+  return { data: wav, ext: 'wav' };
+}
+
+function sounds(): void {
+  let ff = true;
+  try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { ff = false; console.log('ffmpeg not found: sounds are skipped'); }
+  if (!ff) return;
+  const tmp = join(SRC, '.snd');
+  mkdirSync(tmp, { recursive: true });
+  for (const [set, gi] of [['cs16', 0], ['cs2', 1]] as const) {
+    const outDir = join(PUB, 'sounds', set);
+    mkdirSync(outDir, { recursive: true });
+    const list: Record<string, string> = {};
+    for (const [id, files] of Object.entries(SOUNDS)) {
+      let src = files[gi];
+      // the other game's sound when this one has none (radio)
+      let fromCs16 = gi === 0;
+      if (!src) { src = files[0]; fromCs16 = true; }
+      let path = fromCs16 ? join(SRC, 'cs16/sound', src) : join(SRC, 'cs2/sounds', src + '.vsnd_c');
+      if (!existsSync(path) && !fromCs16) { console.log(`sound ${set}/${id}: no ${src}, CS 1.6 sound instead`); fromCs16 = true; path = join(SRC, 'cs16/sound', files[0]); }
+      if (!existsSync(path)) { console.log(`sound ${set}/${id}: no ${src}`); continue; }
+      let input = path;
+      if (!fromCs16) {
+        const a = vsndToWav(new Uint8Array(readFileSync(path)));
+        input = join(tmp, `${set}_${id}.${a.ext}`);
+        writeFileSync(input, a.data);
+      }
+      const out = join(outDir, id + '.ogg');
+      // mono Opus, at most 2.5 s (4 s for long effects) with a short fade out
+      const long = /^(smoke|c4_explode|molotov|t_win|ct_win|bomb_planted|bomb_defused|c4_defused)$/.test(id);
+      const dur = long ? 4 : 2.5;
+      execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', input, '-t', String(dur), '-af', `afade=t=out:st=${dur - 0.3}:d=0.3`, '-ac', '1', '-c:a', 'libopus', '-b:a', '40k', out]);
+      list[id] = `sounds/${set}/${id}.ogg`;
+    }
+    index.sounds[set] = list;
+    console.log(`sounds ${set}: ${Object.keys(list).length}`);
+  }
+}
+
+await cs16();
+await cs2();
+sounds();
+writeFileSync(join(OUT, 'index.json'), JSON.stringify(index));
+const total = index.maps.reduce((a, m) => a + m.bytes, 0);
+console.log(`index: ${index.maps.length} maps, ${(total / 1048576).toFixed(1)} MB of map data`);
