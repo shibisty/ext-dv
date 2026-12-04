@@ -8,7 +8,7 @@ import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const ext = resolve(__dirname, '../dist/chrome');
-const sampleDirs = [process.env.GDR_SAMPLES, resolve(__dirname, '../../../../demo'), resolve(__dirname, '../../../samples')].filter((d): d is string => !!d && existsSync(d));
+const sampleDirs = [process.env.GDR_SAMPLES, resolve(__dirname, '../../../../../references/demo'), resolve(__dirname, '../../../samples')].filter((d): d is string => !!d && existsSync(d));
 function find(re: RegExp): string | null {
   const walk = (d: string, depth: number): string | null => {
     if (depth > 5) return null;

@@ -32,7 +32,7 @@ describe('line of sight', () => {
   });
 });
 
-const dem = (n: string) => [process.env.GDR_SAMPLES ?? '', '/root/dem', resolve(__dirname, '../../../../demo')].map((d) => resolve(d, n)).find((p) => existsSync(p));
+const dem = (n: string) => [process.env.GDR_SAMPLES ?? '', '/root/dem', resolve(__dirname, '../../../../../references/demo')].map((d) => resolve(d, n)).find((p) => existsSync(p));
 const pub = resolve(__dirname, '../public/maps');
 describe('knowledge on real demos', () => {
   const csgo = dem('csgo_test.dem');

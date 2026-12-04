@@ -66,6 +66,7 @@ input[type=number]{width:100%}
 .team td:not(.name){width:24px;font-variant-numeric:tabular-nums}
 .team tr.pl{cursor:pointer}.team tr.pl:hover td{background:var(--btn-hover)}
 .team tr.dead td.name .nm{opacity:.45;text-decoration:line-through}
+.team tr.unseen td.name .nm{opacity:.6;font-style:italic}
 .team tr.follow td.name{color:var(--sel);font-weight:600}
 .hpbar{display:block;height:3px;background:var(--border);border-radius:2px;margin-top:2px;overflow:hidden}
 .hpbar i{display:block;height:100%;background:var(--ok)}
@@ -157,7 +158,8 @@ select.lang{padding:3px 4px}
 #pathPanel table{border-collapse:collapse;width:100%}#pathPanel td{padding:1px 4px}#pathPanel td:first-child{color:var(--muted);padding-left:0}
 #pathPanel td.big{font-weight:700;font-size:14px}
 #pathPanel .note{color:var(--muted);margin-top:4px;font-size:11px}
-#packNote{position:absolute;right:8px;bottom:8px;z-index:2;font-size:11px;color:var(--muted);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:4px;pointer-events:none}
+#packNote{position:absolute;right:8px;bottom:8px;z-index:2;font-size:11px;color:var(--muted);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:4px;cursor:help}
+#packNote.approx{color:var(--warn,#d9a400)}
 .team tr.pl.pathsel td.name{box-shadow:inset 3px 0 0 var(--path)}
 
 .snd{display:inline-flex;align-items:center;gap:4px}.snd input{width:80px}

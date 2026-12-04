@@ -1,13 +1,13 @@
 // Demo Viewer page: opening demos (worker), playback, radar, scoreboard, events, radar images, language and theme.
 
-import { PF, inventoryAt, weaponKind, type GrenadeKind, type Replay, type ReplayEvent, type Round, type TeamId } from '@gdrjs/core';
+import { PF, frameAt, inventoryAt, teamNameAt, weaponKind, type GrenadeKind, type Replay, type ReplayEvent, type Round, type TeamId } from '@gdrjs/core';
 import { clear, frag, h } from './dom';
 import { clock, gameTitle, teamClass, weaponLabel } from './format';
 import { applyDom, detectLang, getLang, has, LANGS, onLangChange, setLang, t, type Lang } from './i18n';
 import { deleteOverview, knownParams, loadOverview, mapKey, parseOverviewTxt, saveOverview, type OverviewParams } from './overview';
 import { DEFAULT_OPTIONS, GRENADE_MARK, Radar, sameTarget, type Hull, type Layer, type PathTarget, type RadarOptions } from './radar';
 import { MAX_PANES, Panes, type Pane, type PaneConf } from './panes';
-import { loadMapPack, packIndex, type MapPack } from './mappack';
+import { loadMapPack, packGameTitle, packIndex, type MapPack } from './mappack';
 import { atPlayer, cueRange, dirKey, FLOOR_DZ, SoundPlayer, soundSet, soundsBetween, spatial, type Listener, type SoundCue } from './sound';
 import { blindAt, bombAt, DEFUSE, detonations, effectsAt, fullStatsAt, lowerBound } from './state';
 import { areaGraph, findPath, gridGraph, movesGraph, runSpeed, WALK_FACTOR, type NavGraph, type PathResult } from './nav';
@@ -330,7 +330,7 @@ async function loadPack(r: Replay): Promise<void> {
   world.hull = r.info.engine === 'goldsrc' ? { stand: 72, duck: 36, r: 16, duckZ: -18 } : { stand: 72, duck: 54, r: 16, duckZ: 0 };
   each((x) => { x.zOffset = world.zOffset; x.hull = world.hull; });
   let res: Awaited<ReturnType<typeof loadMapPack>> = null;
-  try { res = await loadMapPack(r.info.game, r.info.map); } catch { res = null; }
+  try { res = await loadMapPack(r.info); } catch { res = null; }
   if (token !== packToken) return;
   const note = $('packNote');
   if (res) {
@@ -346,11 +346,16 @@ async function loadPack(r: Replay): Promise<void> {
     }
     if (token !== packToken) return;
     setLayersAll(layers);
-    note.textContent = t('pack.note', { game: pack.game === 'cs2' ? 'CS2' : 'CS 1.6' });
+    const label = packGameTitle(pack.game) + (res.entry.version ? ` ${res.entry.version}` : '');
+    note.textContent = t('pack.note', { game: label }) + ' · ' + t(`pack.${res.match}`);
+    note.title = t(`pack.${res.match}.tip`);
+    note.classList.toggle('approx', res.match === 'approx');
   } else {
     nav = movesGraph(r);
     setLevelAll(levelFromGraph(nav));
     note.textContent = t('pack.none');
+    note.title = '';
+    note.classList.remove('approx');
   }
   note.hidden = false;
   updatePath(true);
@@ -688,7 +693,7 @@ function updateBoard(force = false): void {
   lastBoard = now;
   const stats = statsAt(rep, time);
   // rebuild the table only when something shown in it changed (rebuilding forces style and layout work)
-  const sig: (string | number)[] = [getLang(), radar.follow ?? -1, pathIds().join(','), ...scoreAt(time)];
+  const sig: (string | number)[] = [getLang(), radar.follow ?? -1, pathIds().join(','), ...scoreAt(time), teamNameAt(rep, 2, time), teamNameAt(rep, 3, time)];
   for (const p of rep.players) {
     const s = playerAt(rep, p.id, time), st = stats[p.id]!;
     const bl = s && s.flags & PF.Alive ? blindAt(rep, p.id, time) : null;
@@ -701,8 +706,10 @@ function updateBoard(force = false): void {
   const groups: Record<'2' | '3' | '0', number[]> = { 2: [], 3: [], 0: [] };
   for (const p of rep.players) {
     const s = playerAt(rep, p.id, time);
-    const team = (s?.team || p.team) as TeamId;
-    if (!s && !stats[p.id]!.kills && !stats[p.id]!.deaths) continue;
+    // out of view but on a team now (POV demos: the recorder does not see everyone)
+    const nowTeam = rep.tracks[p.id]!.team[frameAt(rep.frames, time)] ?? 0;
+    const team = (s?.team || nowTeam || p.team) as TeamId;
+    if (!s && !stats[p.id]!.kills && !stats[p.id]!.deaths && nowTeam !== 2 && nowTeam !== 3) continue;
     (team === 2 || team === 3 ? groups[team] : groups[0]).push(p.id);
   }
   const r = roundAt(rep, time);
@@ -711,16 +718,19 @@ function updateBoard(force = false): void {
     const ids = groups[team].sort((a, b) => stats[b]!.kills - stats[a]!.kills || stats[a]!.deaths - stats[b]!.deaths);
     if (!ids.length) return null;
     const head = team === 2 ? t('teams.t') : team === 3 ? t('teams.ct') : t('teams.other');
-    const name = team === 2 || team === 3 ? rep!.teams[team].name : '';
+    const name = team === 2 || team === 3 ? teamNameAt(rep!, team, time) : '';
     const score = team === 2 ? sc[0] : team === 3 ? sc[1] : '';
     const body = h('tbody');
     for (const id of ids) {
       const p = rep!.players[id]!, s = playerAt(rep!, id, time), st = stats[id]!;
       const alive = !!(s && s.flags & PF.Alive);
-      const hp = alive ? s!.hp : 0;
+      // alive but out of the recorder's view (POV demos): not dead, just not seen
+      const fi = frameAt(rep!.frames, time), tr = rep!.tracks[id]!;
+      const unseen = !s && !!(tr.flags[fi]! & PF.Alive);
+      const hp = alive ? s!.hp : unseen ? tr.hp[fi]! : 0;
       const sub = inventoryNodes(id, s, alive);
-      const cls = ['pl', alive ? '' : 'dead', radar.follow === id ? 'follow' : '', pathIds().includes(id) ? 'pathsel' : ''].join(' ');
-      body.append(h('tr', { class: cls, data: { id }, title: t('score.follow.t') },
+      const cls = ['pl', alive ? '' : unseen ? 'unseen' : 'dead', radar.follow === id ? 'follow' : '', pathIds().includes(id) ? 'pathsel' : ''].join(' ');
+      body.append(h('tr', { class: cls, data: { id }, title: unseen ? t('score.unseen') : t('score.follow.t') },
         h('td', { class: 'name' },
           h('span', { class: 'nm' }, h('button', { class: `eye${radar.follow === id ? ' on' : ''}`, title: t('follow.t'), text: radar.follow === id ? '◉' : '○' }), p.name, p.bot ? ' ' : null, p.bot ? h('span', { class: 'muted', text: t('misc.bot') }) : null, ...statusBadges(id, s, alive)),
           h('span', { class: 'weap inv' }, sub),
@@ -904,7 +914,7 @@ function renderStats(force = false): void {
       body.append(tr);
     }
     main.append(h('div', { class: 'st-team' },
-      h('h3', { class: teamClass(team) }, h('span', { text: `${team === 2 ? t('teams.t') : t('teams.ct')}${rep.teams[team].name ? ` · ${rep.teams[team].name}` : ''}` }),
+      h('h3', { class: teamClass(team) }, h('span', { text: `${team === 2 ? t('teams.t') : t('teams.ct')}${teamNameAt(rep, team, tEval) ? ` · ${teamNameAt(rep, team, tEval)}` : ''}` }),
         h('span', { class: 'muted', text: t('stats.teamline', { a: alive, n: ids.length, m: money }) })),
       h('table', null, h('thead', null, h('tr', null, ...cols.map(([k, tt]) => h('th', { text: t(k), title: tt ? t(tt) : '' })))), body)));
   }
@@ -1115,8 +1125,8 @@ function updateHud(): void {
   const [st, sct] = scoreAt(time);
   setText('hudScoreT', String(st));
   setText('hudScoreCT', String(sct));
-  setText('hudNameT', rep.teams[2].name);
-  setText('hudNameCT', rep.teams[3].name);
+  setText('hudNameT', teamNameAt(rep, 2, time));
+  setText('hudNameCT', teamNameAt(rep, 3, time));
   const r = roundAt(rep, time);
   const label = r ? t('play.round', { n: r.num, total: rep.rounds.length }) + (r.freezeEnd !== undefined && time < r.freezeEnd ? ` · ${t('play.freeze')}` : '') : rep.rounds.length ? t('play.warmup') : '';
   setText('hudRound', label);

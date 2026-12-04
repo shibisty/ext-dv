@@ -6,8 +6,8 @@ A **Chrome** and **Firefox** extension (Manifest V3) that replays Counter-Strike
 upload, no game install. Top-down radar, 3D map, first-person view, split screen, sounds, statistics and "what could this
 player know" analysis for **CS 1.6, CS:S, CS:GO and CS2**.
 
-Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr) (`@gdrjs/*`), linked from the neighbouring
-folder (`file:../../../gdr/packages/*`).
+Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr) (`@gdrjs/*`), linked from a local checkout
+(`file:../../../../npm/gdr/packages/*`: the extension in `<home>/extensins/ext-dv`, the library in `<home>/npm/gdr`).
 
 ![Demo Viewer: CS 1.6 on de_nuke — first person on top, 3D x-ray map below](docs/screenshots/overview.webp)
 
@@ -106,7 +106,8 @@ folder (`file:../../../gdr/packages/*`).
   (dashed — through a floor, muffled), a "compass" arc around them towards the sound, unheard sounds faded, and the **Heard by …**
   panel: how long ago, what, who (or "self"), distance, direction relative to the view (ahead / behind-left …), above / below,
   muffled.
-- **Map pack** (`tools/mappack`, ~7 MB): radar images, geometry and navigation of 25 CS 1.6 maps and 13 CS2 maps, and sounds (the
+- **Map pack** (`tools/mappack`, ~28 MB): radar images, geometry and navigation of 25 CS 1.6 maps, 22 Condition Zero maps (`*_cz`),
+  21 CS2 maps (incl. community Debris, Eldorado, Poseidon and Arms Race), 18 CS:S maps and CS:GO maps by build — 28 maps of CS:GO Legacy 1.38.8.1 and de_dust of the 2011 beta — and sounds (the
   CS2 set for CS:GO / CS2, the 1.6 set for 1.6 and CS:S). They are derived from Valve's files — keep their rights in mind when
   publishing the extension in stores.
 - **Panels:** demo info; the score and the team table at the current moment (K / D / A / HS, the full inventory — the weapon in hand
@@ -130,8 +131,8 @@ folder (`file:../../../gdr/packages/*`).
 ## Build
 
 ```sh
-cd ../gdr && npm install          # once: the reader library (and its tests)
-cd ../ext-dv && npm install
+cd ../../npm/gdr && npm install   # once: the reader library (and its tests)
+cd ../../extensins/ext-dv && npm install
 npm run build                     # dist/chrome, dist/firefox and zip archives
 npm run dev                       # rebuild on changes
 ```
@@ -144,9 +145,9 @@ Firefox: `about:debugging` → **This Firefox** → **Load Temporary Add-on…**
 ```sh
 npm run typecheck
 npm test                          # vitest: dictionaries, replay state, manifests, build
-npm run test:e2e                  # Chromium with the extension: opens CS2 and CS 1.6 demos from ../demo (or $GDR_SAMPLES)
+npm run test:e2e                  # Chromium with the extension: opens CS2 and CS 1.6 demos from ../../references/demo (or $GDR_SAMPLES)
 npm run lint:firefox              # web-ext lint
-npm run screenshots               # README screenshots → docs/screenshots (English UI, demos from ../demo or $GDR_SAMPLES)
+npm run screenshots               # README screenshots → docs/screenshots (English UI, demos from ../../references/demo or $GDR_SAMPLES)
 ```
 
 e2e tests and screenshots need a Chromium that supports `--load-extension`: `npm run test:e2e:install` (Playwright) or

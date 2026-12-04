@@ -7,7 +7,7 @@ import { mapOfEntry } from '../src/viewer/mapname';
 
 const wasm = resolve(__dirname, '../../../node_modules/node-unrar-js/esm/js/unrar.wasm');
 setUnrarWasm(async () => { const b = readFileSync(wasm); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; });
-const sample = (n: string) => [process.env.GDR_SAMPLES ?? '', '/mnt/user-data/uploads/demo', resolve(__dirname, '../../../../demo')].map((d) => resolve(d, n)).find((p) => existsSync(p));
+const sample = (n: string) => [process.env.GDR_SAMPLES ?? '', '/mnt/user-data/uploads/demo', resolve(__dirname, '../../../../../references/demo')].map((d) => resolve(d, n)).find((p) => existsSync(p));
 
 /** a stored (uncompressed) zip with the given files */
 function zip(files: Record<string, Uint8Array>): Uint8Array {

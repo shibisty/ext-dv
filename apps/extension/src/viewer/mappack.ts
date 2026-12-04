@@ -1,8 +1,17 @@
+import { hasMapId, mapCrcMatches } from '@gdrjs/core';
 // Map pack shipped with the extension (built by tools/mappack from CS 1.6 and CS2 installs):
 // maps/index.json, maps/<game>/<map>.dvm (gzipped DVM container), overview images, sounds.
 
 export interface OverviewMeta { file: string; posX: number; posY: number; scale: number; w: number; h: number; zMin?: number; zMax?: number }
-export interface PackIndexMap { game: string; map: string; file: string; nav: 'grid' | 'areas'; overviews: OverviewMeta[]; bytes: number }
+export interface PackIndexMap {
+  game: string; map: string; file: string; nav: 'grid' | 'areas'; overviews: OverviewMeta[]; bytes: number;
+  /** which version of the map this is (several entries of one game and map can exist), e.g. "Steam 2003+" */
+  version?: string;
+  /** the map file's CRC_MapFile values (hex) this entry was built from or matches */
+  crc?: string[];
+  /** the map file's MD5 (hex), as Source 2013 demos carry it */
+  md5?: string[];
+}
 export interface PackIndex { version: number; maps: PackIndexMap[]; sounds: Record<string, Record<string, string>> }
 
 export interface GridNavData {
@@ -59,11 +68,22 @@ export async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
   return new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
 }
 
-/** which pack serves a demo's game: CS 1.6 levels for GoldSrc and CS:S, CS2 levels for CS:GO and CS2 */
+/**
+ * which packs can serve a demo's game, best first: its own game's maps (every version of them), then the nearest other game:
+ * Condition Zero falls back to 1.6 maps (CZ servers run them too), CS:S to 1.6 levels, CS:GO to CS2 ones
+ */
 export function packGames(game: string): string[] {
-  if (game === 'cs2' || game === 'csgo') return ['cs2', 'cs16'];
-  if (game === 'cs16' || game === 'czero' || game === 'css') return ['cs16', 'cs2'];
+  if (game === 'cs2') return ['cs2', 'csgo', 'cs16'];
+  if (game === 'csgo') return ['csgo', 'cs2', 'cs16'];
+  if (game === 'czero') return ['czero', 'cs16', 'cs2'];
+  if (game === 'css') return ['css', 'cs16', 'czero', 'cs2'];
+  if (game === 'cs16') return ['cs16', 'czero', 'cs2'];
   return [];
+}
+
+/** the name of a pack's game for the status line */
+export function packGameTitle(game: string): string {
+  return ({ cs16: 'CS 1.6', czero: 'CS: Condition Zero', css: 'CS:S', csgo: 'CS:GO', cs2: 'CS2' } as Record<string, string>)[game] ?? game;
 }
 
 let indexPromise: Promise<PackIndex | null> | null = null;
@@ -74,17 +94,33 @@ export function packIndex(base = ''): Promise<PackIndex | null> {
   return indexPromise;
 }
 
+/** how well the pack map fits the demo: the same file (by CRC/MD5), the same game, or another game / unknown version */
+export type PackMatch = 'exact' | 'game' | 'approx';
+
+export interface DemoMapId { game: string; map: string; mapCrc?: number; mapCrcMunged?: number; mapMd5?: string }
+
+/** pick the pack entry for a demo: the exact map file first (CRC / MD5), then the demo's own game, then the other games */
+export function pickPackEntry(idx: PackIndex, info: DemoMapId): { entry: PackIndexMap; match: PackMatch } | null {
+  const name = info.map.toLowerCase().replace(/^.*[\\/]/, '').replace(/\.(bsp|vpk)$/, '');
+  const order = packGames(info.game);
+  const cands = idx.maps.filter((m) => m.map === name && order.includes(m.game))
+    .sort((a, b) => order.indexOf(a.game) - order.indexOf(b.game));
+  if (!cands.length) return null;
+  const exact = cands.find((m) => m.crc?.some((c) => mapCrcMatches(info, parseInt(c, 16))) || (!!info.mapMd5 && !!m.md5?.includes(info.mapMd5)));
+  if (exact) return { entry: exact, match: 'exact' };
+  const first = cands[0]!;
+  // the demo names its map file, the pack has the same game but another file: the version differs
+  const own = first.game === info.game && !hasMapId(info);
+  return { entry: first, match: own ? 'game' : 'approx' };
+}
+
 /** the map of a demo from the pack, or null */
-export async function loadMapPack(game: string, map: string, base = ''): Promise<{ pack: MapPack; entry: PackIndexMap } | null> {
+export async function loadMapPack(info: DemoMapId, base = ''): Promise<{ pack: MapPack; entry: PackIndexMap; match: PackMatch } | null> {
   const idx = await packIndex(base);
   if (!idx) return null;
-  const name = map.toLowerCase().replace(/^.*[\\/]/, '').replace(/\.(bsp|vpk)$/, '');
-  for (const g of packGames(game)) {
-    const entry = idx.maps.find((m) => m.game === g && m.map === name);
-    if (!entry) continue;
-    const r = await fetch(base + 'maps/' + entry.file);
-    if (!r.ok) continue;
-    return { pack: readDvm(await gunzip(await r.arrayBuffer())), entry };
-  }
-  return null;
+  const pick = pickPackEntry(idx, info);
+  if (!pick) return null;
+  const r = await fetch(base + 'maps/' + pick.entry.file);
+  if (!r.ok) return null;
+  return { pack: readDvm(await gunzip(await r.arrayBuffer())), ...pick };
 }

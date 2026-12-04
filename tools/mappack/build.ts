@@ -1,11 +1,12 @@
-// Builds the map pack of the Demo Viewer from files collected by collect.sh (CS 1.6 and CS2 installs):
+// Builds the map pack of the Demo Viewer from files collected by collect.sh (CS 1.6, Condition Zero and CS2 installs):
 //   public/maps/index.json             — maps, their overviews, sound sets
 //   public/maps/<game>/<map>.dvm       — gzipped: navigation (grid or areas) and, for GoldSrc, the level mesh
 //   public/maps/<game>/<map>[_lower].webp — overview (radar) images, north up, background transparent
 //   public/sounds/<set>/<id>.ogg       — playback sounds (Opus), needs ffmpeg
-// usage: npm run build -- <collected dir> <extension public dir>
+// usage: npm run build -- <collected dir> <extension public dir>   (ONLY=czero … — rebuild only some games)
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -16,31 +17,39 @@ import { decodeVtex } from './node_modules/@gmvjs/source2/src/texture';
 import { decodeBmp } from './bmp';
 import { readBsp30 } from './bsp30';
 import { buildGridNav } from './nav16';
-import { readCs2Nav } from './navcs2';
+import { readCs2Nav, type Cs2Nav } from './navcs2';
+import { readSource1Nav } from './navs1';
+import { readVbsp } from './vbsp';
+import { decodeDDS } from './node_modules/@gmvjs/core/src/images/dds';
+import { decodeVTF } from './node_modules/@gmvjs/source1/src/vtf';
 import { writeDvm, type Section } from './dvm';
+// the map file's CRC as demos carry it (picks the exact map version for a demo)
+import { bspMapCrc, bspMapCrcs } from '../../../../npm/gdr/packages/core/src/mapcrc';
 
 const [SRC = '/root/work/src', PUB = '../../apps/extension/public'] = process.argv.slice(2);
 const OUT = join(PUB, 'maps');
 mkdirSync(OUT, { recursive: true });
 
 export interface OverviewMeta { file: string; posX: number; posY: number; scale: number; w: number; h: number; zMin?: number; zMax?: number }
-interface MapEntry { game: string; map: string; file: string; nav: string; overviews: OverviewMeta[]; bytes: number }
-const index: { version: number; maps: MapEntry[]; sounds: Record<string, Record<string, string>> } = { version: 1, maps: [], sounds: {} };
+interface MapEntry { game: string; map: string; file: string; nav: string; overviews: OverviewMeta[]; bytes: number; version?: string; crc?: string[]; md5?: string[]; /** the map file's date (CS2: no id in demos, versions go by date) */ date?: string }
+const index: { version: number; maps: MapEntry[]; sounds: Record<string, Record<string, string>> } = { version: 2, maps: [], sounds: {} };
 
 async function webp(rgba: Uint8Array, w: number, h: number, file: string): Promise<void> {
   await sharp(Buffer.from(rgba), { raw: { width: w, height: h, channels: 4 } }).webp({ quality: 82, alphaQuality: 90 }).toFile(file);
 }
 
-// ---------- CS 1.6 ----------
-async function cs16(): Promise<void> {
-  const dir = join(SRC, 'cs16');
+// ---------- GoldSrc: CS 1.6 (cstrike) and Condition Zero (czero, maps *_cz) ----------
+async function goldsrc(game: 'cs16' | 'czero'): Promise<void> {
+  const dir = join(SRC, game);
   if (!existsSync(dir)) return;
-  mkdirSync(join(OUT, 'cs16'), { recursive: true });
+  mkdirSync(join(OUT, game), { recursive: true });
   for (const f of readdirSync(join(dir, 'maps')).filter((f) => /^(de|cs|as)_\w+\.bsp$/.test(f)).sort()) {
     const map = f.replace(/\.bsp$/, '');
     const t0 = performance.now();
     let b;
-    try { b = readBsp30(new Uint8Array(readFileSync(join(dir, 'maps', f)))); } catch (e) { console.log(map, 'skip:', (e as Error).message); continue; }
+    const raw = new Uint8Array(readFileSync(join(dir, 'maps', f)));
+    const crc = bspMapCrc(raw).toString(16).padStart(8, '0');
+    try { b = readBsp30(raw); } catch (e) { console.log(map, 'skip:', (e as Error).message); continue; }
     const nav = buildGridNav(b);
     // level mesh: shared vertices on a 1-unit grid
     const vmap = new Map<string, number>(), verts: number[] = [], idx: number[] = [];
@@ -79,19 +88,19 @@ async function cs16(): Promise<void> {
         }
         posX = ox - H; posY = oy + W;
       }
-      await webp(rgba, w, h, join(OUT, 'cs16', map + '.webp'));
-      overviews.push({ file: `cs16/${map}.webp`, posX, posY, scale: s, w, h });
+      await webp(rgba, w, h, join(OUT, game, map + '.webp'));
+      overviews.push({ file: `${game}/${map}.webp`, posX, posY, scale: s, w, h });
     }
     const sections: Section[] = [
       { name: 'ix', data: nav.ix }, { name: 'iy', data: nav.iy }, { name: 'z', data: nav.z }, { name: 'flags', data: nav.flags },
       { name: 'walk', data: nav.walk }, { name: 'drop', data: nav.drop }, { name: 'jump', data: nav.jump },
       { name: 'meshV', data: Int16Array.from(verts) }, { name: 'meshI', data: verts.length / 3 < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri) },
     ];
-    const meta = { game: 'cs16', map, nav: { kind: 'grid', cell: nav.cell, x0: nav.x0, y0: nav.y0, ladders: nav.ladders }, overviews };
+    const meta = { game, map, nav: { kind: 'grid', cell: nav.cell, x0: nav.x0, y0: nav.y0, ladders: nav.ladders }, overviews };
     const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
-    writeFileSync(join(OUT, 'cs16', map + '.dvm'), bin);
-    index.maps.push({ game: 'cs16', map, file: `cs16/${map}.dvm`, nav: 'grid', overviews, bytes: bin.length });
-    console.log(`cs16 ${map}: ${nav.z.length} cells, ${nav.ladders.length} ladders, ${tri.length / 3} tris, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
+    writeFileSync(join(OUT, game, map + '.dvm'), bin);
+    index.maps.push({ game, map, file: `${game}/${map}.dvm`, nav: 'grid', overviews, bytes: bin.length, version: '(Steam)', crc: [crc] });
+    console.log(`${game} ${map}: ${nav.z.length} cells, ${nav.ladders.length} ladders, ${tri.length / 3} tris, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
   }
 }
 
@@ -111,6 +120,39 @@ function kvText(s: string): Record<string, unknown> {
   return block();
 }
 
+/** navigation areas (CS2 or Source 1 .nav) → the 'areas' sections of a DVM and its ladders */
+function areaNav(nav: Cs2Nav): { sections: Section[]; ladders: unknown[]; links: number } {
+  const idIndex = new Map<number, number>();
+  nav.ids.forEach((id, i) => idIndex.set(id, i));
+  const polyStart = new Uint32Array(nav.polys.length + 1);
+  nav.polys.forEach((p, i) => { polyStart[i + 1] = polyStart[i]! + p.length; });
+  const polyIdx = new Uint32Array(polyStart[nav.polys.length]!);
+  nav.polys.forEach((p, i) => polyIdx.set(p, polyStart[i]!));
+  // connections per side (sides of area i are polyStart[i] … polyStart[i+1]−1)
+  const connStart = new Uint32Array(polyIdx.length + 1), connTo: number[] = [];
+  let side = 0;
+  for (const sides of nav.conns) for (const list of sides) {
+    for (const id of list) { const t = idIndex.get(id); if (t !== undefined) connTo.push(t); }
+    connStart[++side] = connTo.length;
+  }
+  // ladders: the areas near the top and near the bottom
+  const areaZ = (a: number) => { const p = nav.polys[a]!; let z = 0; for (const c of p) z += nav.corners[c * 3 + 2]!; return z / p.length; };
+  const ladders = nav.ladders.map((l) => {
+    const areas = [...new Set(l.areas.map((id) => idIndex.get(id)).filter((a): a is number => a !== undefined))];
+    const top = areas.filter((a) => Math.abs(areaZ(a) - l.top[2]!) < Math.abs(areaZ(a) - l.bottom[2]!));
+    const bottom = areas.filter((a) => !top.includes(a));
+    return { top: l.top.map((v) => Math.round(v)), bottom: l.bottom.map((v) => Math.round(v)), topAreas: top, bottomAreas: bottom };
+  }).filter((l) => l.topAreas.length && l.bottomAreas.length);
+  const sections: Section[] = [
+    { name: 'corners', data: nav.corners }, { name: 'polyStart', data: polyStart }, { name: 'polyIdx', data: polyIdx },
+    { name: 'connStart', data: connStart }, { name: 'connTo', data: Uint32Array.from(connTo) },
+  ];
+  return { sections, ladders, links: connTo.length };
+}
+
+/** the CS2 build the maps were taken from (steam.inf PatchVersion) — the label of every CS2 entry */
+const CS2_VERSION = process.env.CS2_VERSION ? `(${process.env.CS2_VERSION})` : '(2023+)';
+
 async function cs2(): Promise<void> {
   const dir = join(SRC, 'cs2');
   if (!existsSync(dir)) return;
@@ -118,27 +160,7 @@ async function cs2(): Promise<void> {
   for (const f of readdirSync(join(dir, 'maps')).filter((f) => f.endsWith('.nav')).sort()) {
     const map = f.replace(/\.nav$/, '');
     const nav = readCs2Nav(new Uint8Array(readFileSync(join(dir, 'maps', f))));
-    const idIndex = new Map<number, number>();
-    nav.ids.forEach((id, i) => idIndex.set(id, i));
-    const polyStart = new Uint32Array(nav.polys.length + 1);
-    nav.polys.forEach((p, i) => { polyStart[i + 1] = polyStart[i]! + p.length; });
-    const polyIdx = new Uint32Array(polyStart[nav.polys.length]!);
-    nav.polys.forEach((p, i) => polyIdx.set(p, polyStart[i]!));
-    // connections per side (sides of area i are polyStart[i] … polyStart[i+1]−1)
-    const connStart = new Uint32Array(polyIdx.length + 1), connTo: number[] = [];
-    let side = 0;
-    for (const sides of nav.conns) for (const list of sides) {
-      for (const id of list) { const t = idIndex.get(id); if (t !== undefined) connTo.push(t); }
-      connStart[++side] = connTo.length;
-    }
-    // ladders: the areas near the top and near the bottom
-    const areaZ = (a: number) => { const p = nav.polys[a]!; let z = 0; for (const c of p) z += nav.corners[c * 3 + 2]!; return z / p.length; };
-    const ladders = nav.ladders.map((l) => {
-      const areas = [...new Set(l.areas.map((id) => idIndex.get(id)).filter((a): a is number => a !== undefined))];
-      const top = areas.filter((a) => Math.abs(areaZ(a) - l.top[2]!) < Math.abs(areaZ(a) - l.bottom[2]!));
-      const bottom = areas.filter((a) => !top.includes(a));
-      return { top: l.top.map((v) => Math.round(v)), bottom: l.bottom.map((v) => Math.round(v)), topAreas: top, bottomAreas: bottom };
-    }).filter((l) => l.topAreas.length && l.bottomAreas.length);
+    const an = areaNav(nav), ladders = an.ladders;
     // overviews
     const overviews: OverviewMeta[] = [];
     const ovTxt = join(dir, 'resource/overviews', map + '.txt');
@@ -147,26 +169,119 @@ async function cs2(): Promise<void> {
       const o = (Object.values(kv)[0] ?? {}) as Record<string, unknown>;
       const posX = Number(o.pos_x), posY = Number(o.pos_y), scale = Number(o.scale);
       const vs = (o.verticalsections ?? {}) as Record<string, Record<string, string>>;
+      // RadGen radars (community maps, "autogenerated_tga"): <map>_radar_tga, their scale is per pixel of the full
+      // texture (4096); Valve's own: <map>_radar_psd, scale per pixel of a 1024 image
+      const gen = o.autogenerated_tga === '1';
       for (const [suffix, sec] of [['', vs.default], ['_lower', vs.lower]] as const) {
-        const vt = join(dir, 'panorama/images/overheadmaps', `${map}${suffix}_radar_psd.vtex_c`);
-        if (!existsSync(vt)) continue;
+        const names = gen ? ['_radar_tga', '_radar_psd'] : ['_radar_psd', '_radar_tga'];
+        const vt = names.map((n) => join(dir, 'panorama/images/overheadmaps', `${map}${suffix}${n}.vtex_c`)).find((p) => existsSync(p));
+        if (!vt) continue;
         const img = decodeVtex(new Uint8Array(readFileSync(vt)), 1024);
         await webp(img.rgba, img.width, img.height, join(OUT, 'cs2', `${map}${suffix}.webp`));
-        const k = 1024 / img.width; // a smaller mip covers the same area
+        const k = (gen ? img.info.width : 1024) / img.width; // a smaller mip covers the same area
         const ov: OverviewMeta = { file: `cs2/${map}${suffix}.webp`, posX, posY, scale: scale * k, w: img.width, h: img.height };
         if (sec) { ov.zMin = Number(sec.altitudemin ?? -1e5); ov.zMax = Number(sec.altitudemax ?? 1e5); }
         overviews.push(ov);
       }
     }
-    const sections: Section[] = [
-      { name: 'corners', data: nav.corners }, { name: 'polyStart', data: polyStart }, { name: 'polyIdx', data: polyIdx },
-      { name: 'connStart', data: connStart }, { name: 'connTo', data: Uint32Array.from(connTo) },
-    ];
+    const sections = an.sections;
     const meta = { game: 'cs2', map, nav: { kind: 'areas', ladders }, overviews };
     const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
     writeFileSync(join(OUT, 'cs2', map + '.dvm'), bin);
-    index.maps.push({ game: 'cs2', map, file: `cs2/${map}.dvm`, nav: 'areas', overviews, bytes: bin.length });
-    console.log(`cs2 ${map}: ${nav.polys.length} areas, ${connTo.length} links, ${ladders.length} ladders, ${overviews.length} overviews, ${(bin.length / 1024).toFixed(0)} KB`);
+    const dateFile = join(dir, 'maps', map + '.date'), date = existsSync(dateFile) ? readFileSync(dateFile, 'utf8').trim() : undefined;
+    index.maps.push({ game: 'cs2', map, file: `cs2/${map}.dvm`, nav: 'areas', overviews, bytes: bin.length, version: CS2_VERSION, ...(date ? { date } : {}) });
+    console.log(`cs2 ${map}: ${nav.polys.length} areas, ${an.links} links, ${ladders.length} ladders, ${overviews.length} overviews, ${(bin.length / 1024).toFixed(0)} KB`);
+  }
+}
+
+
+// ---------- Source 1: CS:GO and CS:S builds (VBSP + .nav + HLTV overviews) ----------
+/** collected builds: <src>/<dir>/maps/*.bsp + *.nav, resource/overviews/<map>.txt + <map>_radar.dds */
+const SOURCE1: { dir: string; game: string; version: string }[] = [
+  { dir: 'csgo2011', game: 'csgo', version: '(2011 beta 1.0.0.40)' },
+  { dir: 'csgo', game: 'csgo', version: '(Legacy 1.38.8.1)' },
+  { dir: 'css', game: 'css', version: '(Steam)' },
+];
+
+/** MD5_MapFile (Source 2013): MD5 over every VBSP lump except the entity lump, in lump order (checked on a CS:S demo) */
+function md5Lumps(bsp: Uint8Array): string {
+  const dv = new DataView(bsp.buffer, bsp.byteOffset, bsp.byteLength), h = createHash('md5');
+  for (let l = 1; l < 64; l++) {
+    const o = dv.getInt32(8 + l * 16, true), n = dv.getInt32(12 + l * 16, true);
+    if (n > 0 && o >= 0 && o + n <= bsp.length) h.update(bsp.subarray(o, o + n));
+  }
+  return h.digest('hex');
+}
+
+async function source1(set: { dir: string; game: string; version: string }): Promise<void> {
+  const dir = join(SRC, set.dir);
+  if (!existsSync(join(dir, 'maps'))) return;
+  const outDir = join(OUT, set.game, set.dir);
+  mkdirSync(outDir, { recursive: true });
+  // Danger Zone (dz_) maps are left out: ~3.7 MB each
+  for (const f of readdirSync(join(dir, 'maps')).filter((f) => /^(de|cs|ar|gd)_\w+\.bsp$/.test(f)).sort()) {
+    const map = f.replace(/\.bsp$/, ''), navFile = join(dir, 'maps', map + '.nav');
+    if (!existsSync(navFile)) { console.log(`${set.dir} ${map}: no .nav, skipped`); continue; }
+    const t0 = performance.now();
+    const raw = new Uint8Array(readFileSync(join(dir, 'maps', f)));
+    // collect.sh may strip big BSPs down to the lumps needed here and leave the CRC of the full file next to them
+    const crcFile = join(dir, 'maps', map + '.crc');
+    // (several values: the lumps in file order — CS:GO — and in lump order, for older branches)
+    const crc = existsSync(crcFile) ? readFileSync(crcFile, 'utf8').trim().split(/\s+/) : bspMapCrcs(raw).map((c) => c.toString(16).padStart(8, '0'));
+    // MD5 of the map file as Source 2013 demos carry it (lumps without the entity lump, in lump order), from collect.sh
+    const md5File = join(dir, 'maps', map + '.md5');
+    const md5 = existsSync(md5File) ? readFileSync(md5File, 'utf8').trim().split(/\s+/) : [md5Lumps(raw)];
+    let nav, bsp;
+    try { nav = readSource1Nav(new Uint8Array(readFileSync(navFile))); bsp = readVbsp(raw); } catch (e) { console.log(`${set.dir} ${map}: skip: ${(e as Error).message}`); continue; }
+    const an = areaNav(nav);
+    // level mesh: only what lies near the playable space (drops the 3D skybox), shared vertices on a 1-unit grid
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < nav.corners.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, nav.corners[i + k]!); hi[k] = Math.max(hi[k]!, nav.corners[i + k]!); }
+    const M = 768, near = (x: number, y: number, z: number) => x > lo[0]! - M && x < hi[0]! + M && y > lo[1]! - M && y < hi[1]! + M && z > lo[2]! - M && z < hi[2]! + M * 2;
+    const vmap = new Map<string, number>(), verts: number[] = [], tri: number[] = [];
+    const T = bsp.tris;
+    for (let i = 0; i < T.length; i += 9) {
+      if (!near(T[i]!, T[i + 1]!, T[i + 2]!) && !near(T[i + 3]!, T[i + 4]!, T[i + 5]!) && !near(T[i + 6]!, T[i + 7]!, T[i + 8]!)) continue;
+      const ix: number[] = [];
+      for (let k = 0; k < 9; k += 3) {
+        const x = Math.round(T[i + k]!), y = Math.round(T[i + k + 1]!), z = Math.round(T[i + k + 2]!), key = `${x},${y},${z}`;
+        let v = vmap.get(key);
+        if (v === undefined) { v = verts.length / 3; vmap.set(key, v); verts.push(x, y, z); }
+        ix.push(v);
+      }
+      if (ix[0] !== ix[1] && ix[1] !== ix[2] && ix[0] !== ix[2]) tri.push(...ix);
+    }
+    // overview: HLTV file + DDS radar (CS:GO 2011 / CS:S) or VTF (later CS:GO, materials/overviews)
+    const overviews: OverviewMeta[] = [];
+    const ovTxt = join(dir, 'resource/overviews', map + '.txt');
+    if (existsSync(ovTxt)) {
+      const kv = kvText(readFileSync(ovTxt, 'latin1'));
+      const o = (Object.values(kv)[0] ?? {}) as Record<string, unknown>;
+      const posX = Number(o.pos_x), posY = Number(o.pos_y), scale = Number(o.scale);
+      const vs = (o.verticalsections ?? {}) as Record<string, Record<string, string>>;
+      // vertical sections: "default" is <map>_radar.dds, any other (lower, higher…) is <map>_<name>_radar.dds
+      const secs: [string, Record<string, string> | undefined][] = Object.keys(vs).length ? Object.entries(vs).map(([k, v]) => [k === 'default' ? '' : `_${k}`, v]) : [['', undefined]];
+      for (const [suffix, sec] of secs) {
+        // the image: <map>_radar.dds (CS:GO), the overview material (CS:S: materials/overviews/<map>.vtf) or <map>_radar.vtf
+        const mat = typeof o.material === 'string' && !suffix ? join(dir, 'materials', `${o.material}.vtf`) : '';
+        const file = [join(dir, 'resource/overviews', `${map}${suffix}_radar.dds`), mat, join(dir, 'materials/overviews', `${map}${suffix}_radar.vtf`)].find((p) => p && existsSync(p));
+        if (!file) continue;
+        const b = readFileSync(file), ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+        const img = file.endsWith('.vtf') ? decodeVTF(ab) : decodeDDS(ab);
+        if (!img.rgba) continue;
+        await webp(img.rgba, img.width, img.height, join(outDir, `${map}${suffix}.webp`));
+        const ov: OverviewMeta = { file: `${set.game}/${set.dir}/${map}${suffix}.webp`, posX, posY, scale: scale * (1024 / img.width), w: img.width, h: img.height };
+        if (sec) { ov.zMin = Number(sec.altitudemin ?? -1e5); ov.zMax = Number(sec.altitudemax ?? 1e5); }
+        overviews.push(ov);
+      }
+    }
+    const sections: Section[] = [...an.sections,
+      { name: 'meshV', data: Int16Array.from(verts) }, { name: 'meshI', data: verts.length / 3 < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri) }];
+    const meta = { game: set.game, map, nav: { kind: 'areas', ladders: an.ladders }, overviews };
+    const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
+    writeFileSync(join(outDir, map + '.dvm'), bin);
+    index.maps.push({ game: set.game, map, file: `${set.game}/${set.dir}/${map}.dvm`, nav: 'areas', overviews, bytes: bin.length, version: set.version, crc, md5 });
+    console.log(`${set.dir} ${map}: VBSP v${bsp.version}, ${bsp.faces} faces + ${bsp.disps} displacements → ${tri.length / 3} tris, nav v${nav.version} ${nav.polys.length} areas, ${an.ladders.length} ladders, ${overviews.length} overviews, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
   }
 }
 
@@ -273,9 +388,20 @@ function sounds(): void {
   }
 }
 
-await cs16();
-await cs2();
-sounds();
+// ONLY=czero,cs16 … rebuilds just these games and keeps the rest of the existing index (and its sounds)
+const ONLY = process.env.ONLY?.split(',').map((x) => x.trim()).filter(Boolean);
+if (ONLY) {
+  const old = JSON.parse(readFileSync(join(OUT, 'index.json'), 'utf8')) as typeof index;
+  index.maps = old.maps.filter((m) => !ONLY.includes(m.game) && !ONLY.some((o) => m.file.startsWith(`${m.game}/${o}/`)));
+  index.sounds = old.sounds;
+}
+const want = (g: string): boolean => !ONLY || ONLY.includes(g);
+if (want('cs16')) await goldsrc('cs16');
+if (want('czero')) await goldsrc('czero');
+if (want('cs2')) await cs2();
+for (const set of SOURCE1) if (want(set.game) || want(set.dir)) await source1(set);
+if (!ONLY || ONLY.includes('sounds')) sounds();
+index.maps.sort((a, b) => a.game.localeCompare(b.game) || a.map.localeCompare(b.map));
 writeFileSync(join(OUT, 'index.json'), JSON.stringify(index));
 const total = index.maps.reduce((a, m) => a + m.bytes, 0);
 console.log(`index: ${index.maps.length} maps, ${(total / 1048576).toFixed(1)} MB of map data`);

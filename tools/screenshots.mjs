@@ -1,4 +1,4 @@
-// README screenshots: the built extension (dist/chrome) in Chromium, English UI, sample demos from $GDR_SAMPLES or ../demo.
+// README screenshots: the built extension (dist/chrome) in Chromium, English UI, sample demos from $GDR_SAMPLES or ../../references/demo.
 // Usage: npm run build && node tools/screenshots.mjs [radar,3d,...]   (Chromium: $CHROME_PATH or Playwright's, see test:e2e:install)
 // Writes docs/screenshots/<name>.webp (cwebp when installed, otherwise .png is kept).
 import { mkdtempSync, unlinkSync } from 'node:fs';
@@ -11,7 +11,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(join(root, 'apps/extension/package.json'));
 const { chromium } = require('playwright-core');
 const ext = join(root, 'apps/extension/dist/chrome');
-const D = process.env.GDR_SAMPLES || resolve(root, '../demo');
+const D = process.env.GDR_SAMPLES || resolve(root, '../../references/demo');
 const outDir = join(root, 'docs/screenshots');
 const demos = {
   cs2: `${D}/demoparser/src/parser/test_demo.dem`,
