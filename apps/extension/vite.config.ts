@@ -1,6 +1,6 @@
-// Build of the extension pages. @gdrjs/* are read from the gdr sources ("gdr-source" condition) unless GDR_FROM=dist.
+// Build of the extension pages. @gdrjs/* come from npm.
 import { resolve } from 'node:path';
-import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 /**
  * unrar (node-unrar-js) is Emscripten output: its embind helper builds functions with `new Function`, which the extension's
@@ -43,13 +43,10 @@ const unrarNoEval = (): Plugin => ({
   },
 });
 
-const conditions = process.env.GDR_FROM === 'dist' ? [] : ['gdr-source'];
-
 export default defineConfig(({ mode }) => ({
   root: __dirname,
   base: './',
   publicDir: 'public',
-  resolve: { conditions: [...conditions, ...defaultClientConditions], preserveSymlinks: true },
   plugins: [unrarNoEval()],
   worker: { format: 'es', plugins: () => [unrarNoEval()], rollupOptions: { output: { entryFileNames: 'assets/[name].js' } } },
   build: {

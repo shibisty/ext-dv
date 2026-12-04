@@ -24,7 +24,7 @@ import { decodeDDS } from './node_modules/@gmvjs/core/src/images/dds';
 import { decodeVTF } from './node_modules/@gmvjs/source1/src/vtf';
 import { writeDvm, type Section } from './dvm';
 // the map file's CRC as demos carry it (picks the exact map version for a demo)
-import { bspMapCrc, bspMapCrcs } from '../../../../npm/gdr/packages/core/src/mapcrc';
+import { bspMapCrc, bspMapCrcs } from '@gdrjs/core';
 
 const [SRC = '/root/work/src', PUB = '../../apps/extension/public'] = process.argv.slice(2);
 const OUT = join(PUB, 'maps');

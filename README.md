@@ -6,8 +6,7 @@ A **Chrome** and **Firefox** extension (Manifest V3) that replays Counter-Strike
 upload, no game install. Top-down radar, 3D map, first-person view, split screen, sounds, statistics and "what could this
 player know" analysis for **CS 1.6, CS:S, CS:GO and CS2**.
 
-Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr) (`@gdrjs/*`), linked from a local checkout
-(`file:../../../../npm/gdr/packages/*`: the extension in `<home>/extensins/ext-dv`, the library in `<home>/npm/gdr`).
+Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): the `@gdrjs/*` packages from npm.
 
 ![Demo Viewer: CS 1.6 on de_nuke — first person on top, 3D x-ray map below](docs/screenshots/overview.webp)
 
@@ -131,8 +130,7 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr) (`
 ## Build
 
 ```sh
-cd ../../npm/gdr && npm install   # once: the reader library (and its tests)
-cd ../../extensins/ext-dv && npm install
+npm install
 npm run build                     # dist/chrome, dist/firefox and zip archives
 npm run dev                       # rebuild on changes
 ```
@@ -172,8 +170,8 @@ docs/screenshots/   README images (tools/screenshots.mjs)
 tools/mappack/      the map and sound pack
 ```
 
-The build takes the `@gdrjs/*` TypeScript sources directly (the `gdr-source` condition), so `gdr` does not need to be built
-first; `GDR_FROM=dist` uses the built `dist` instead.
+`@gdrjs/*` come from npm (`^0.2.0`). To try unpublished gdr changes, link a local checkout for a while:
+`npm install ../../npm/gdr/packages/{core,goldsrc,source1,source2,all}` (do not commit that).
 
 ## License
 

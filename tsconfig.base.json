@@ -12,8 +12,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "useDefineForClassFields": true,
-    "forceConsistentCasingInFileNames": true,
-    "customConditions": ["gdr-source"],
-    "preserveSymlinks": true
+    "forceConsistentCasingInFileNames": true
   }
 }

@@ -11,11 +11,11 @@
     "e2e:install": "playwright-core install chromium"
   },
   "dependencies": {
-    "@gdrjs/all": "file:../../../../npm/gdr/packages/all",
-    "@gdrjs/core": "file:../../../../npm/gdr/packages/core",
-    "@gdrjs/goldsrc": "file:../../../../npm/gdr/packages/goldsrc",
-    "@gdrjs/source1": "file:../../../../npm/gdr/packages/source1",
-    "@gdrjs/source2": "file:../../../../npm/gdr/packages/source2",
+    "@gdrjs/all": "^0.2.0",
+    "@gdrjs/core": "^0.2.0",
+    "@gdrjs/goldsrc": "^0.2.0",
+    "@gdrjs/source1": "^0.2.0",
+    "@gdrjs/source2": "^0.2.0",
     "node-unrar-js": "^2.0.2"
   },
   "devDependencies": {

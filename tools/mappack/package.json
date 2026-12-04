@@ -7,6 +7,7 @@
     "build": "vite-node build.ts"
   },
   "dependencies": {
+    "@gdrjs/core": "^0.2.0",
     "@gmvjs/codecs": "file:../../../../npm/gmv/packages/codecs",
     "@gmvjs/core": "file:../../../../npm/gmv/packages/core",
     "@gmvjs/source1": "file:../../../../npm/gmv/packages/source1",
