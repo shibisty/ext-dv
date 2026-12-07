@@ -35,17 +35,43 @@ export function moveTarget(col: (ix: number, iy: number) => number[] | undefined
   return best;
 }
 
-export function buildGridNav(b: Bsp30, cell = 16): GridNav {
-  const crouch = b.models[0]!.headnodes[3]!, stand = b.models[0]!.headnodes[1]!;
-  const solid = (h: number, x: number, y: number, z: number) => hullContents(b, h, x, y, z) === -2;
-  const mn = b.models[0]!.mins, mx = b.models[0]!.maxs;
+/** player hulls: GoldSrc has a crouch hull (3, origin 18 above the floor) and a standing one (1, 36); Quake only hull 1 (24) */
+export interface Hulls { crouch: number; crouchH: number; stand: number; standH: number }
+export const GOLDSRC_HULLS: Hulls = { crouch: 3, crouchH: 18, stand: 1, standH: 36 };
+export const QUAKE_HULLS: Hulls = { crouch: 1, crouchH: 24, stand: 1, standH: 24 };
+
+/** what the grid needs from a map: a solid test for the two player boxes, bounds, entities, brush models (ladders) */
+export interface NavWorld {
+  /** is the player box (crouching or standing) at this origin in solid? */
+  solid(stand: boolean, x: number, y: number, z: number): boolean;
+  mins: ArrayLike<number>; maxs: ArrayLike<number>;
+  entities: Record<string, string>[];
+  models?: { mins: ArrayLike<number>; maxs: ArrayLike<number> }[];
+  /** origin height above the floor of each box */
+  crouchH: number; standH: number;
+}
+
+export function buildGridNav(b: Bsp30, cell = 16, hulls: Hulls = GOLDSRC_HULLS): GridNav {
+  const crouchHead = b.models[0]!.headnodes[hulls.crouch]!, standHead = b.models[0]!.headnodes[hulls.stand]!;
+  return buildGridNavFrom({
+    solid: (stand, x, y, z) => hullContents(b, stand ? standHead : crouchHead, x, y, z) === -2,
+    mins: b.models[0]!.mins, maxs: b.models[0]!.maxs, entities: b.entities, models: b.models, crouchH: hulls.crouchH, standH: hulls.standH,
+  }, cell);
+}
+
+export function buildGridNavFrom(w: NavWorld, cell = 16): GridNav {
+  const crouch = false, stand = true;
+  const solid = (h: boolean, x: number, y: number, z: number) => w.solid(h, x, y, z);
+  const b = { entities: w.entities, models: w.models ?? [] };
+  const hulls = { crouchH: w.crouchH, standH: w.standH };
+  const mn = w.mins, mx = w.maxs;
   const x0 = Math.floor(mn[0]! / cell) * cell + cell / 2, y0 = Math.floor(mn[1]! / cell) * cell + cell / 2;
   const nx = Math.ceil((mx[0]! - x0) / cell) + 1, ny = Math.ceil((mx[1]! - y0) / cell) + 1;
   const zTop = mx[2]!, zBot = mn[2]!;
   const cells: { ix: number; iy: number; z: number; crouch: boolean }[] = [];
   const cols = new Map<number, number[]>();
   const key = (ix: number, iy: number) => ix * 65536 + iy;
-  const H = 18; // crouch hull: origin 18 above the floor
+  const H = hulls.crouchH; // crouch hull: origin above the floor
   for (let ix = 0; ix < nx; ix++) {
     for (let iy = 0; iy < ny; iy++) {
       const x = x0 + ix * cell, y = y0 + iy * cell;
@@ -58,7 +84,7 @@ export function buildGridNav(b: Bsp30, cell = 16): GridNav {
           let lo = z, hi = z + 8;
           for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (solid(crouch, x, y, m)) lo = m; else hi = m; }
           const floor = Math.round(hi - H);
-          const standOk = !solid(stand, x, y, floor + 36 + 0.5);
+          const standOk = !solid(stand, x, y, floor + hulls.standH + 0.5);
           const list = cols.get(key(ix, iy)) ?? [];
           // floors closer than a crouch height are the same surface sampled twice
           if (!list.some((i) => Math.abs(cells[i]!.z - floor) < 8)) {
@@ -127,7 +153,7 @@ export function buildGridNav(b: Bsp30, cell = 16): GridNav {
   for (const [a, t] of ladders) { (ladderOf.get(a) ?? ladderOf.set(a, []).get(a)!).push(t); (ladderOf.get(t) ?? ladderOf.set(t, []).get(t)!).push(a); }
   const seen = new Uint8Array(n), queue: number[] = [];
   for (const e of b.entities) {
-    if (!/^info_player_(start|deathmatch)$|^info_vip_start$|^hostage_entity$/.test(e.classname ?? '')) continue;
+    if (!/^info_player_(start|deathmatch|coop|start2|intermission_never)$|^info_vip_start$|^hostage_entity$|^team_ctf_(red|blue)(player|spawn)$/i.test(e.classname ?? '')) continue;
     const [x, y, z] = (e.origin ?? '0 0 0').split(/\s+/).map(Number) as [number, number, number];
     const c = col(Math.round((x - x0) / cell), Math.round((y - y0) / cell));
     let best = -1;

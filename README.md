@@ -2,9 +2,12 @@
 
 # Demo Viewer
 
-A **Chrome** and **Firefox** extension (Manifest V3) that replays Counter-Strike demos right in the browser — no server, no
-upload, no game install. Top-down radar, 3D map, first-person view, split screen, sounds, statistics and "what could this
-player know" analysis for **CS 1.6, CS:S, CS:GO and CS2**.
+A **Chrome** and **Firefox** extension (Manifest V3) that replays game demos right in the browser — no server, no upload, no
+game install. Top-down radar, 3D map, first-person view, split screen, sounds, statistics and "what could this player know"
+analysis for **CS 1.6, CS:S, CS:GO and CS2**, and for the arena shooters **Quake, QuakeWorld, Quake II, Quake III / Team Arena
+and Quake Live** — with teleporters, jump pads, shot tracers, projectiles and the games' own sounds. Accessibility settings
+(text size, high contrast, a readable font, less motion, keyboard focus, kills read to screen readers) are offered on the first
+start, followed by a short tour of the window.
 
 Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): the `@gdrjs/*` packages from npm.
 
@@ -24,12 +27,20 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): t
 | **Tab** — full scoreboard of any round and the "what they could know" timeline of a player | **Route (Ctrl+click)** — the fastest path to a player, a weapon or the C4: time running / walking, defused in time or not |
 | ![Sounds](docs/screenshots/sound.webp) | ![Free camera](docs/screenshots/free.webp) |
 | **Sounds on the map** — waves out to the hearing range, what the followed player hears and from where | **Free camera** — fly through the map with W A S D / Q E |
-| ![Light theme](docs/screenshots/light.webp) | |
-| **Light and dark themes**, English and Russian | |
+| ![Light theme](docs/screenshots/light.webp) | ![High contrast](docs/screenshots/contrast.webp) |
+| **Light and dark themes**, English and Russian | **High contrast**, a readable font and 150 % text (Accessibility) |
+| ![Quake arena](docs/screenshots/quake.webp) | ![Quake statistics](docs/screenshots/quake-stats.webp) |
+| **Quake games** — teleporters with their exits, a player just out of one, shotgun tracers, rockets and nails in flight | **Quake statistics** — frags, kills by weapon, armours / mega health / quad taken, teleports, team totals |
+| ![Quake Live in 3D](docs/screenshots/quake-3d.webp) | ![Accessibility](docs/screenshots/a11y.webp) |
+| **Quake Live in 3D** — the level, jump pads with their arcs, the radar drawn from the level | **First start** — accessibility settings, then the tour |
+| ![Tour](docs/screenshots/tour.webp) | |
+| **Tour of the window** — each part highlighted and explained; ? in the top bar shows it again | |
 
 ## Features
 
-- **Formats:** CS 1.6 / Half-Life (`HLDEMO`), CS:S and CS:GO (`HL2DEMO`, including CS:S from 2008), CS2 (`PBDEMS2`). Archives:
+- **Formats:** CS 1.6 / Half-Life (`HLDEMO`), CS:S and CS:GO (`HL2DEMO`, including CS:S from 2008), CS2 (`PBDEMS2`); Quake
+  (`.dem`), QuakeWorld (`.mvd`; `.qwd` untested), Quake II (`.dm2`, including the 2023 re-release), Quake III / Team Arena /
+  Quake Live (`.dm_68` … `.dm_91`). Archives:
   `.zip`, `.rar` (the official unrar built to WebAssembly — node-unrar-js; a series of maps opens a map picker), `.gz`, `.bz2`;
   7z is not supported. TF2 and Portal: positions only, no game layer.
 - **HLTV:** on a hltv.org match page a **▶ Watch in Demo Viewer** button appears next to "GOTV Demo". It opens the viewer and
@@ -105,10 +116,30 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): t
   (dashed — through a floor, muffled), a "compass" arc around them towards the sound, unheard sounds faded, and the **Heard by …**
   panel: how long ago, what, who (or "self"), distance, direction relative to the view (ahead / behind-left …), above / below,
   muffled.
-- **Map pack** (`tools/mappack`, ~28 MB): radar images, geometry and navigation of 25 CS 1.6 maps, 22 Condition Zero maps (`*_cz`),
-  21 CS2 maps (incl. community Debris, Eldorado, Poseidon and Arms Race), 18 CS:S maps and CS:GO maps by build — 28 maps of CS:GO Legacy 1.38.8.1 and de_dust of the 2011 beta — and sounds (the
-  CS2 set for CS:GO / CS2, the 1.6 set for 1.6 and CS:S). They are derived from Valve's files — keep their rights in mind when
-  publishing the extension in stores.
+- **Quake games:**
+  - **Teleporters and jump pads** from the map: a turning swirl at the entrance, the exit with the facing, an arc between them.
+  - **Teleports:** a player who goes through a teleporter gets a flash and an arc for a moment, and is not slid across the map.
+  - **Shot tracers and projectiles:** shotgun pellets, lightning beams, rails and machine-gun bullets; rockets, grenades, nails
+    and plasma in flight with their owners.
+  - **Sounds:** the sounds the game recorded in the demo (weapons, steps, pickups, teleports, doors), with the games' own samples.
+  - **Score and statistics:** the team score (or the two leaders in a duel / FFA) over time; F / D / S / Eff in the table; the
+    weapons, the armour and powerups each player carries.
+  - **Tab:** frags, kills by weapon, armours / mega health / quad / pentagram taken (heard from the item sounds), teleports,
+    team totals; a click on a player shows what they could know in their current life.
+- **Accessibility** (Aa in the top bar; shown first after installing): text size 100–175 % (panels and map labels), high
+  contrast (black / white, thick borders, yellow focus, brighter team colors), a readable font (Atkinson Hyperlegible / Verdana),
+  reduce motion (no transitions, still teleporters), an always visible focus ring, Tab for keyboard focus (statistics then on T),
+  kills announced to screen readers during playback (aria-live), and the list of keyboard shortcuts. The defaults follow the
+  system (`prefers-reduced-motion`, `prefers-contrast`, `forced-colors`). The canvases have text descriptions, the event tabs are
+  ARIA tabs, a focused button keeps its Space / Enter.
+- **Tour** (? in the top bar, or after the first-start settings): 12 steps over the window — open, View, radar image, language and
+  theme, accessibility, players, the map, the views, events, playback, statistics. → / Enter — next, ← — back, Esc — leave.
+- **Map pack** (`tools/mappack`, ~34 MB): radar images, geometry and navigation of 25 CS 1.6 maps, 22 Condition Zero maps (`*_cz`),
+  21 CS2 maps (incl. community Debris, Eldorado, Poseidon and Arms Race), 18 CS:S maps and CS:GO maps by build — 28 maps of CS:GO
+  Legacy 1.38.8.1 and de_dust of the 2011 beta; 107 Quake, 109 Quake II and 149 Quake Live maps with their teleporters and jump
+  pads; sounds (the CS2 set for CS:GO / CS2, the 1.6 set for 1.6 and CS:S, the Quake, Quake II and Quake Live sets). The level
+  meshes are stored with the meshoptimizer codecs (simplified within 1 unit); the Quake radars are drawn from the level in the
+  viewer. They are derived from the games' files — keep their rights in mind when publishing the extension in stores.
 - **Panels:** demo info; the score and the team table at the current moment (K / D / A / HS, the full inventory — the weapon in hand
   highlighted, grenades by count, C4, defuse kit, armor / helmet, money, HP; 1.6 HLTV demos have no inventory, only the weapon in
   hand); events (kills / all / chat) with a jump on click; the timeline with rounds (color — winner, icon — how it was won), kills
@@ -116,8 +147,8 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): t
 - **Notifications:** errors and warnings close with ✕ and disappear by themselves (errors after 12 s, warnings after 8 s; a bar shows
   the time left, hovering pauses it).
 - **Keys:** Space — play / pause, ← / → — 5 s, Shift+← / → — round, + / − — speed, F — whole map, wheel — zoom, drag — pan, click a
-  player (radar or table) — follow, V — 3D, X — x-ray, C — eyes, G — free camera, [ / ] — other player, Tab (hold) — statistics,
-  Ctrl+O — open a demo.
+  player (radar or table) — follow, V — 3D, X — x-ray, C — eyes, G — free camera, [ / ] — other player, Tab (hold) or T —
+  statistics, Ctrl+O — open a demo. The full list is in Accessibility → Keyboard shortcuts.
 - **Languages:** English and Russian (remembered; the browser language by default). **Themes:** light and dark (system by default).
 - Parsing runs in a Web Worker with a progress bar; a 260 MB demo (CS:GO, 128 tick) takes ~20 s.
 - **Performance:** time lookups are binary searches (no pass over the demo per frame); the table, the sound log and the HUD are
@@ -143,7 +174,8 @@ Firefox: `about:debugging` → **This Firefox** → **Load Temporary Add-on…**
 ```sh
 npm run typecheck
 npm test                          # vitest: dictionaries, replay state, manifests, build
-npm run test:e2e                  # Chromium with the extension: opens CS2 and CS 1.6 demos from ../../references/demo (or $GDR_SAMPLES)
+npm run test:e2e                  # Chromium with the extension: opens CS2 and CS 1.6 demos from ../../references/demo (or $GDR_SAMPLES);
+                                  # the first-start settings, the tour and the keyboard (e2e/a11y.e2e.ts)
 npm run lint:firefox              # web-ext lint
 npm run screenshots               # README screenshots → docs/screenshots (English UI, demos from ../../references/demo or $GDR_SAMPLES)
 ```
@@ -161,8 +193,9 @@ apps/extension/
   src/viewer/       main.ts (page), worker.ts (parsing), radar.ts (canvas and 3D), gl3d.ts (WebGL), panes.ts (split screen),
                     timeline.ts, state.ts (replay state at time t), knowledge.ts (what a player could know), nav.ts (routes),
                     sound.ts, overview.ts (radar images), archive.ts (zip / rar / gz / bz2), hltvdl.ts (HLTV downloads),
-                    i18n.ts, theme.ts, format.ts, viewer.css
-  src/background.ts the toolbar menu
+                    arena.ts / arenastats.ts (Quake: teleports, tracers, statistics), meshradar.ts (radars from the level),
+                    a11y.ts / a11y-dialog.ts (accessibility), tour.ts, i18n.ts, theme.ts, format.ts, viewer.css
+  src/background.ts the toolbar menu; opens the first-start settings after installing
   src/hltv.ts       the button on hltv.org match pages
   scripts/          build, dev, manifest, zip
   test/, e2e/
@@ -171,7 +204,8 @@ tools/mappack/      the map and sound pack
 ```
 
 `@gdrjs/*` come from npm (`^0.2.0`). To try unpublished gdr changes, link a local checkout for a while:
-`npm install ../../npm/gdr/packages/{core,goldsrc,source1,source2,all}` (do not commit that).
+`npm install ../../npm/gdr/packages/{core,goldsrc,source1,source2,quake,quakeworld,quake2,idtech3,quake3,quakelive,all}` (do not
+commit that).
 
 ## License
 

@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readDvm } from '../src/viewer/mappack';
+import { dvmReady, readDvm } from '../src/viewer/mappack';
+
+await dvmReady;
 import { areaGraph, findPath, gridGraph, Move, runSpeed } from '../src/viewer/nav';
 
 const pub = resolve(__dirname, '../public/maps');
@@ -14,7 +16,7 @@ describe('map pack paths', () => {
   it.skipIf(!has('cs16/de_dust2.dvm'))('CS 1.6 de_dust2 grid: T spawn → CT spawn', () => {
     const p = load('cs16/de_dust2.dvm');
     expect(p.nav.kind).toBe('grid');
-    expect(p.mesh!.i.length).toBeGreaterThan(20000);
+    expect(p.mesh!.i.length).toBeGreaterThan(10000); // simplified (1 unit): ~6000 triangles
     const g = gridGraph(p.nav as never);
     // T spawn ~(-500, -800), CT spawn ~(300, 2400) on de_dust2
     const r = findPath(g, [-450, -800, -125], [300, 2400, -120], runSpeed('cs16', 'knife'))!;

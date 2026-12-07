@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDemo, unpackDemo } from '@gdrjs/core';
 import { allEngines } from '@gdrjs/all';
-import { readDvm } from '../src/viewer/mappack';
+import { dvmReady, readDvm } from '../src/viewer/mappack';
+
+await dvmReady;
 import { levelFromPack, type LevelMesh } from '../src/viewer/level';
 import { Raycaster } from '../src/viewer/raycast';
 import { defaultFov, knowledge, sightsOfRound } from '../src/viewer/knowledge';

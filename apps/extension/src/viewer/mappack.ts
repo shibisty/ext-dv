@@ -1,4 +1,9 @@
 import { hasMapId, mapCrcMatches } from '@gdrjs/core';
+import { MeshoptDecoder } from 'meshoptimizer';
+import type { Teleporter } from './arena';
+
+/** the mesh decoder (WebAssembly) is ready: wait for it once before reading map packs */
+export const dvmReady: Promise<void> = MeshoptDecoder.ready;
 // Map pack shipped with the extension (built by tools/mappack from CS 1.6 and CS2 installs):
 // maps/index.json, maps/<game>/<map>.dvm (gzipped DVM container), overview images, sounds.
 
@@ -30,6 +35,8 @@ export interface MapPack {
   overviews: OverviewMeta[];
   /** level mesh (GoldSrc): vertices (x, y, z) and triangle indices */
   mesh: { v: Int16Array; i: Uint16Array | Uint32Array } | null;
+  /** teleporters and jump pads (Quake games) */
+  teleporters: Teleporter[];
 }
 
 type Arr = Float32Array | Int16Array | Uint16Array | Uint32Array | Int32Array | Uint8Array;
@@ -45,6 +52,9 @@ export function readDvm(buf: ArrayBuffer): MapPack {
   const jl = dv.getUint32(4, true);
   const meta = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + jl))) as {
     game: string; map: string; nav: Record<string, unknown>; overviews: OverviewMeta[]; sections: { name: string; type: string; length: number }[];
+    teleporters?: Teleporter[];
+    /** the level mesh coded with meshoptimizer (sections meshVE / meshIE) */
+    mesh?: { codec: 'meshopt'; v: number; i: number };
   };
   let p = 8 + jl;
   p += (4 - (p % 4)) % 4;
@@ -60,7 +70,21 @@ export function readDvm(buf: ArrayBuffer): MapPack {
   const nav = meta.nav.kind === 'grid'
     ? { ...(meta.nav as Omit<GridNavData, 'ix'>), ix: s.ix as Uint16Array, iy: s.iy as Uint16Array, z: s.z as Int16Array, flags: s.flags as Uint8Array, walk: s.walk as Uint8Array, drop: s.drop as Uint8Array, jump: s.jump as Uint8Array } as GridNavData
     : { ...(meta.nav as Omit<AreaNavData, 'corners'>), corners: s.corners as Float32Array, polyStart: s.polyStart as Uint32Array, polyIdx: s.polyIdx as Uint32Array, connStart: s.connStart as Uint32Array, connTo: s.connTo as Uint32Array } as AreaNavData;
-  return { game: meta.game, map: meta.map, nav, overviews: meta.overviews, mesh: s.meshV ? { v: s.meshV as Int16Array, i: s.meshI as Uint16Array | Uint32Array } : null };
+  let mesh: MapPack['mesh'] = s.meshV ? { v: s.meshV as Int16Array, i: s.meshI as Uint16Array | Uint32Array } : null;
+  if (meta.mesh?.codec === 'meshopt' && s.meshVE && s.meshIE) mesh = decodeMesh(s.meshVE as Uint8Array, s.meshIE as Uint8Array, meta.mesh.v, meta.mesh.i);
+  return { game: meta.game, map: meta.map, nav, overviews: meta.overviews, mesh, teleporters: meta.teleporters ?? [] };
+}
+
+/** meshopt-coded vertices (4 × i16, the 4th unused) and triangle indices → x, y, z per vertex and the indices */
+function decodeMesh(ve: Uint8Array, ie: Uint8Array, nv: number, ni: number): { v: Int16Array; i: Uint16Array | Uint32Array } {
+  const v4 = new Int16Array(nv * 4);
+  MeshoptDecoder.decodeVertexBuffer(new Uint8Array(v4.buffer), nv, 8, ve);
+  const v = new Int16Array(nv * 3);
+  for (let k = 0; k < nv; k++) { v[k * 3] = v4[k * 4]!; v[k * 3 + 1] = v4[k * 4 + 1]!; v[k * 3 + 2] = v4[k * 4 + 2]!; }
+  const small = nv < 65536;
+  const i = small ? new Uint16Array(ni) : new Uint32Array(ni);
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(i.buffer), ni, small ? 2 : 4, ie);
+  return { v, i };
 }
 
 export async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
@@ -78,12 +102,16 @@ export function packGames(game: string): string[] {
   if (game === 'czero') return ['czero', 'cs16', 'cs2'];
   if (game === 'css') return ['css', 'cs16', 'czero', 'cs2'];
   if (game === 'cs16') return ['cs16', 'czero', 'cs2'];
+  if (game === 'quake' || game === 'quakeworld') return ['quake'];
+  if (game === 'quake2') return ['quake2'];
+  if (game === 'quakelive') return ['quakelive'];
+  if (game === 'quake3' || game === 'quake3ta') return ['quake3', 'quakelive'];
   return [];
 }
 
 /** the name of a pack's game for the status line */
 export function packGameTitle(game: string): string {
-  return ({ cs16: 'CS 1.6', czero: 'CS: Condition Zero', css: 'CS:S', csgo: 'CS:GO', cs2: 'CS2' } as Record<string, string>)[game] ?? game;
+  return ({ cs16: 'CS 1.6', czero: 'CS: Condition Zero', css: 'CS:S', csgo: 'CS:GO', cs2: 'CS2', quake: 'Quake', quakeworld: 'QuakeWorld', quake2: 'Quake II', quake3: 'Quake III', quakelive: 'Quake Live' } as Record<string, string>)[game] ?? game;
 }
 
 let indexPromise: Promise<PackIndex | null> | null = null;
@@ -122,5 +150,7 @@ export async function loadMapPack(info: DemoMapId, base = ''): Promise<{ pack: M
   if (!pick) return null;
   const r = await fetch(base + 'maps/' + pick.entry.file);
   if (!r.ok) return null;
-  return { pack: readDvm(await gunzip(await r.arrayBuffer())), ...pick };
+  const buf = await gunzip(await r.arrayBuffer());
+  await dvmReady;
+  return { pack: readDvm(buf), ...pick };
 }

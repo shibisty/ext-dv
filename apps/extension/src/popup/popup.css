@@ -1,6 +1,6 @@
 @import '../viewer/viewer.css';
 html,body{height:auto;overflow:visible}
-body{width:290px;padding:12px;font-size:13px}
-header{display:flex;align-items:center;gap:8px;font-size:15px}
+body{width:calc(290px * var(--fs,1));padding:12px;font-size:calc(13px * var(--fs,1))}
+header{display:flex;align-items:center;gap:8px;font-size:calc(15px * var(--fs,1))}
 p{margin:10px 0}
 #btnOpen{width:100%;padding:8px}

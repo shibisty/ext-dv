@@ -1,6 +1,7 @@
 // Demo Viewer page: opening demos (worker), playback, radar, scoreboard, events, radar images, language and theme.
 
-import { PF, frameAt, inventoryAt, teamNameAt, weaponKind, type GrenadeKind, type Replay, type ReplayEvent, type Round, type TeamId } from '@gdrjs/core';
+import { weaponKind } from '@gdrjs/all';
+import { PF, frameAt, inventoryAt, teamNameAt, type GrenadeKind, type Replay, type ReplayEvent, type Round, type TeamId } from '@gdrjs/core';
 import { clear, frag, h } from './dom';
 import { clock, gameTitle, teamClass, weaponLabel } from './format';
 import { applyDom, detectLang, getLang, has, LANGS, onLangChange, setLang, t, type Lang } from './i18n';
@@ -8,12 +9,18 @@ import { deleteOverview, knownParams, loadOverview, mapKey, parseOverviewTxt, sa
 import { DEFAULT_OPTIONS, GRENADE_MARK, Radar, sameTarget, type Hull, type Layer, type PathTarget, type RadarOptions } from './radar';
 import { MAX_PANES, Panes, type Pane, type PaneConf } from './panes';
 import { loadMapPack, packGameTitle, packIndex, type MapPack } from './mappack';
+import { meshRadar } from './meshradar';
+import type { Teleporter } from './arena';
+import { ITEM_SHORT, KEY_ITEMS, arenaStatsAt, isArena, lifeAt, teamScoresAt, weaponShort, type ArenaStats } from './arenastats';
 import { atPlayer, cueRange, dirKey, FLOOR_DZ, SoundPlayer, soundSet, soundsBetween, spatial, type Listener, type SoundCue } from './sound';
 import { blindAt, bombAt, DEFUSE, detonations, effectsAt, fullStatsAt, lowerBound } from './state';
 import { areaGraph, findPath, gridGraph, movesGraph, runSpeed, WALK_FACTOR, type NavGraph, type PathResult } from './nav';
 import { levelFromGraph, levelFromPack } from './level';
 import { playerAt, roundAt, statsAt, type PlayerNow } from './state';
 import { onThemeChange, toggleTheme } from './theme';
+import { a11y, announce, onA11yChange, onboarded } from './a11y';
+import { initA11yDialog, openA11y, relabelA11y } from './a11y-dialog';
+import { startTour, tourActive } from './tour';
 import { Timeline, winKind, type WinKind } from './timeline';
 import { defaultFov, knowledge, sightsOfRound, type Know, type KnowKind, type KnowOptions, type Sight } from './knowledge';
 import { Raycaster } from './raycast';
@@ -31,6 +38,8 @@ let fileSize = 0;
 let parseMs = 0;
 let time = 0;
 let playing = false;
+/** the last moment whose kills were told to screen readers */
+let announcedT = 0;
 let speed = 1;
 let filter: 'kills' | 'all' | 'chat' = 'kills';
 let worker: Worker | null = null;
@@ -99,6 +108,19 @@ langSel.addEventListener('change', () => setLang(langSel.value as Lang));
 onLangChange(() => { langSel.value = getLang(); if (rep) { fillInfo(); buildEvents(); updateBoard(true); } updateClock(); });
 $('btnTheme').addEventListener('click', () => toggleTheme());
 onThemeChange(() => { each((r) => r.refreshColors()); timeline.refreshColors(); redraw(); });
+
+// ---------- accessibility and the tour ----------
+initA11yDialog();
+onLangChange(relabelA11y);
+// contrast and text size change the canvas colors and labels
+onA11yChange(() => { each((r) => r.refreshColors()); timeline.refreshColors(); redraw(); });
+for (const id of ['btnA11y', 'btnA11yStart']) $(id).addEventListener('click', () => openA11y());
+for (const id of ['btnTour', 'btnTourStart']) $(id).addEventListener('click', () => startTour());
+// the first start after installing (background.ts opens viewer.html?welcome): the settings first, then the tour
+if (new URLSearchParams(location.search).has('welcome')) {
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!onboarded()) openA11y(true);
+}
 
 // ---------- opening ----------
 const fileInput = $('file') as HTMLInputElement;
@@ -324,17 +346,27 @@ let packToken = 0;
 async function loadPack(r: Replay): Promise<void> {
   const token = ++packToken;
   pack = null; nav = null;
+  world.teleporters = [];
+  each((x) => { x.teleporters = []; });
   setLayersAll([]);
   setLevelAll(null);
-  world.zOffset = r.info.engine === 'goldsrc' ? -36 : 0;
-  world.hull = r.info.engine === 'goldsrc' ? { stand: 72, duck: 36, r: 16, duckZ: -18 } : { stand: 72, duck: 54, r: 16, duckZ: 0 };
-  each((x) => { x.zOffset = world.zOffset; x.hull = world.hull; });
+  // the origin of a player above its feet: GoldSrc 36; id Tech 24 (hull −24…32; Quake II / III duck to 4)
+  const id = r.info.engine === 'quake' || r.info.engine === 'quakeworld' || r.info.engine === 'quake2' || r.info.engine === 'idtech3';
+  world.zOffset = r.info.engine === 'goldsrc' ? -36 : id ? -24 : 0;
+  world.hull = r.info.engine === 'goldsrc' ? { stand: 72, duck: 36, r: 16, duckZ: -18 }
+    : id ? { stand: 56, duck: r.info.engine === 'quake' || r.info.engine === 'quakeworld' ? 56 : 28, r: 16, duckZ: 0 } : { stand: 72, duck: 54, r: 16, duckZ: 0 };
+  each((x) => { x.zOffset = world.zOffset; x.hull = world.hull; x.freeForAll = id; });
+  // teleporters, tracers and projectiles are Quake things
+  $('optTele').hidden = !id;
+  $('optTracers').hidden = !id;
   let res: Awaited<ReturnType<typeof loadMapPack>> = null;
   try { res = await loadMapPack(r.info); } catch { res = null; }
   if (token !== packToken) return;
   const note = $('packNote');
   if (res) {
     pack = res.pack;
+    world.teleporters = pack.teleporters;
+    each((x) => { x.teleporters = world.teleporters; });
     nav = pack.nav.kind === 'grid' ? gridGraph(pack.nav) : areaGraph(pack.nav);
     setLevelAll(levelFromPack(pack));
     const layers: Layer[] = [];
@@ -343,6 +375,16 @@ async function loadPack(r: Replay): Promise<void> {
         const blob = await (await fetch('maps/' + o.file)).blob();
         layers.push({ img: await createImageBitmap(blob), params: { posX: o.posX, posY: o.posY, scale: o.scale }, w: o.w, h: o.h, zMin: o.zMin ?? -1e9, zMax: o.zMax ?? 1e9 });
       } catch { /* image missing */ }
+    }
+    // no radar image in the pack (the Quake games): drawn here from the level mesh
+    if (!layers.length && pack.mesh && pack.nav.kind === 'grid') {
+      await new Promise((r) => setTimeout(r, 0));
+      const rad = meshRadar(pack);
+      if (rad) {
+        try {
+          layers.push({ img: await createImageBitmap(new ImageData(rad.rgba, rad.w, rad.h)), params: { posX: rad.posX, posY: rad.posY, scale: rad.scale }, w: rad.w, h: rad.h, zMin: -1e9, zMax: 1e9 });
+        } catch { /* no picture: the walk map stays */ }
+      }
     }
     if (token !== packToken) return;
     setLayersAll(layers);
@@ -663,10 +705,23 @@ const GRENADE_OF: Record<string, GrenadeKind> = { hegrenade: 'he', flashbang: 'f
 const KIND_ORDER: Record<string, number> = { rifle: 0, sniper: 0, smg: 0, shotgun: 0, mg: 0, pistol: 1, other: 2, grenade: 3, bomb: 4 };
 
 /** the carried items of a player: guns (the one in hands highlighted), grenades as colored marks, bomb, kit, armor, money */
+/** Quake weapons from the weakest */
+const WEAPON_RANK = ['axe', 'shotgun', 'super_shotgun', 'nailgun', 'super_nailgun', 'grenade_launcher', 'rocket_launcher', 'lightning'];
 function inventoryNodes(id: number, s: PlayerNow | null, alive: boolean, money = true): Node {
   const out: (Node | string)[] = [];
   const add = (n: Node): void => { out.push(n); };
   const inv = rep ? inventoryAt(rep, id, time) : null;
+  if (alive && s && rep && isArena(rep)) {
+    // Quake: the weapons carried (the one in hand marked), the armour by colour with its value, powerups
+    const ws = (inv ?? []).filter((n) => !ITEM_SHORT[n] && n !== 'axe' && !n.endsWith('_key'));
+    if (!ws.includes(s.weapon) && s.weapon) ws.push(s.weapon);
+    for (const n of ws.sort((a, b) => WEAPON_RANK.indexOf(a) - WEAPON_RANK.indexOf(b))) add(h('span', { class: `it${n === s.weapon ? ' act' : ''}`, title: weaponLabel(n), text: weaponShort(n) }));
+    const arm = (inv ?? []).find((n) => n.endsWith('_armor'));
+    if (s.armor > 0) add(h('span', { class: `it arm ${arm ?? ''}`, title: arm ? t(`item.${arm}`) : t('inv.armor'), text: `${arm ? ITEM_SHORT[arm] : 'A'} ${s.armor}` }));
+    for (const n of inv ?? []) if (['quad', 'pentagram', 'ring', 'biosuit'].includes(n)) add(h('span', { class: `it pw ${n}`, title: t(`item.${n}`), text: ITEM_SHORT[n] ?? n }));
+    if (!out.length) out.push('\u00a0');
+    return frag(...out);
+  }
   if (alive && s) {
     if (inv) {
       const items = inv.filter((n) => n !== 'knife' && n !== 'defuser')
@@ -693,7 +748,8 @@ function updateBoard(force = false): void {
   lastBoard = now;
   const stats = statsAt(rep, time);
   // rebuild the table only when something shown in it changed (rebuilding forces style and layout work)
-  const sig: (string | number)[] = [getLang(), radar.follow ?? -1, pathIds().join(','), ...scoreAt(time), teamNameAt(rep, 2, time), teamNameAt(rep, 3, time)];
+  const sig: (string | number)[] = [getLang(), radar.follow ?? -1, pathIds().join(','), ...scoreAt(time), teamNameAt(rep, 2, time), teamNameAt(rep, 3, time),
+    isArena(rep) ? arenaStatsAt(rep, time).map((a) => `${a.frags}/${a.deaths}/${a.suicides}`).join(',') : ''];
   for (const p of rep.players) {
     const s = playerAt(rep, p.id, time), st = stats[p.id]!;
     const bl = s && s.flags & PF.Alive ? blindAt(rep, p.id, time) : null;
@@ -714,10 +770,15 @@ function updateBoard(force = false): void {
   }
   const r = roundAt(rep, time);
   const sc = scoreAt(time);
+  // Quake: frags (the scoreboard), deaths, suicides and team kills, efficiency
+  const ar = isArena(rep) ? arenaStatsAt(rep, time) : null;
   const table = (team: 2 | 3 | 0): HTMLElement | null => {
-    const ids = groups[team].sort((a, b) => stats[b]!.kills - stats[a]!.kills || stats[a]!.deaths - stats[b]!.deaths);
+    const ids = groups[team].sort((a, b) => ar ? ar[b]!.frags - ar[a]!.frags || ar[a]!.deaths - ar[b]!.deaths : stats[b]!.kills - stats[a]!.kills || stats[a]!.deaths - stats[b]!.deaths);
     if (!ids.length) return null;
-    const head = team === 2 ? t('teams.t') : team === 3 ? t('teams.ct') : t('teams.other');
+    // id Tech games: red / blue teams, and free-for-all players are not "others"
+    const idg = rep!.info.engine === 'quake' || rep!.info.engine === 'quakeworld' || rep!.info.engine === 'quake2' || rep!.info.engine === 'idtech3';
+    const head = idg ? (team === 2 ? t('teams.red') : team === 3 ? t('teams.blue') : groups[2].length || groups[3].length ? t('teams.other') : t('teams.players'))
+      : team === 2 ? t('teams.t') : team === 3 ? t('teams.ct') : t('teams.other');
     const name = team === 2 || team === 3 ? teamNameAt(rep!, team, time) : '';
     const score = team === 2 ? sc[0] : team === 3 ? sc[1] : '';
     const body = h('tbody');
@@ -735,14 +796,17 @@ function updateBoard(force = false): void {
           h('span', { class: 'nm' }, h('button', { class: `eye${radar.follow === id ? ' on' : ''}`, title: t('follow.t'), text: radar.follow === id ? '◉' : '○' }), p.name, p.bot ? ' ' : null, p.bot ? h('span', { class: 'muted', text: t('misc.bot') }) : null, ...statusBadges(id, s, alive)),
           h('span', { class: 'weap inv' }, sub),
           h('span', { class: 'hpbar' }, h('i', { style: `width:${hp}%` }))),
-        h('td', { text: String(st.kills) }), h('td', { text: String(st.deaths) }), h('td', { text: String(st.assists) }), h('td', { text: String(st.hs) })));
+        ...(ar ? [h('td', { text: String(ar[id]!.frags) }), h('td', { text: String(ar[id]!.deaths) }), h('td', { text: String(ar[id]!.suicides + ar[id]!.teamKills) }), h('td', { text: `${ar[id]!.eff}%` })]
+          : [h('td', { text: String(st.kills) }), h('td', { text: String(st.deaths) }), h('td', { text: String(st.assists) }), h('td', { text: String(st.hs) })])));
     }
     return h('div', { class: 'team' },
       h('h3', { class: teamClass(team) }, h('span', { text: head + (name ? ` · ${name}` : '') }), h('span', { class: 'sc', text: String(score) })),
       h('table', null,
         h('thead', null, h('tr', null, h('th'),
-          h('th', { title: t('score.k.t'), text: t('score.k') }), h('th', { title: t('score.d.t'), text: t('score.d') }),
-          h('th', { title: t('score.a.t'), text: t('score.a') }), h('th', { title: t('score.hs.t'), text: t('score.hs') }))),
+          ...(ar ? [h('th', { title: t('score.f.t'), text: t('score.f') }), h('th', { title: t('score.d.t'), text: t('score.d') }),
+            h('th', { title: t('score.s.t'), text: t('score.s') }), h('th', { title: t('score.eff.t'), text: t('score.eff') })]
+            : [h('th', { title: t('score.k.t'), text: t('score.k') }), h('th', { title: t('score.d.t'), text: t('score.d') }),
+              h('th', { title: t('score.a.t'), text: t('score.a') }), h('th', { title: t('score.hs.t'), text: t('score.hs') })]))),
         body));
   };
   const board = $('board');
@@ -806,7 +870,10 @@ function knowOptions(): KnowOptions | null {
   if (!rep) return null;
   const lv = radar.levelMesh;
   if (lv !== rayFor) { rayFor = lv; ray = lv && lv.kind !== 'moves' ? new Raycaster(lv) : null; sightCache.clear(); knowCache.clear(); }
-  return { fov: defaultFov(rep.info.game), sight: SIGHT, zOffset: radar.zOffset, duckZ: radar.hull.duckZ, goldsrc: rep.info.engine === 'goldsrc', ray, cues: cuesBetween };
+  const arena = isArena(rep);
+  return { fov: defaultFov(rep.info.game), sight: SIGHT, zOffset: radar.zOffset, duckZ: radar.hull.duckZ, goldsrc: rep.info.engine === 'goldsrc', ray, cues: cuesBetween,
+    // Quake: no radar; without teams everyone is an enemy
+    radar: !arena, ffa: arena && !rep.players.some((p) => p.team === 2 || p.team === 3) };
 }
 const SIGHT = 3000;
 function knowOf(r: Round, id: number): Know[] {
@@ -828,6 +895,7 @@ function renderStats(force = false): void {
   // keep the scroll positions across redraws
   const scMain = box.querySelector('.st-main')?.scrollTop ?? 0, scInfo = box.querySelector('.kl')?.scrollTop ?? null;
   clear(box);
+  if (isArena(rep)) { renderArenaStats(box, scMain, scInfo); return; }
   const cur = roundAt(rep, time);
   const sel = statsRound !== null ? rep.rounds[statsRound - 1] ?? cur : cur;
   const isCur = !!sel && sel === cur;
@@ -934,6 +1002,89 @@ function renderStats(force = false): void {
   main.scrollTop = scMain;
 }
 
+/**
+ * Tab for the Quake games: frags, kills by weapon, deaths, suicides, efficiency, armours / mega health / powerups taken,
+ * teleports; a click on a player opens what they could know in their current life (spawn to death)
+ */
+function renderArenaStats(box: HTMLElement, scMain: number, scInfo: number | null): void {
+  const r = rep!;
+  const a = arenaStatsAt(r, time);
+  const teams = r.players.some((p) => p.team === 2 || p.team === 3);
+  const [s2, s3] = scoreAt(time);
+  const main = h('div', { class: 'st-main' });
+  main.append(h('div', { class: 'st-head' },
+    h('b', { text: r.info.map }), h('span', { class: 'muted', text: gameTitle(r.info) }),
+    teams ? h('span', { class: 'st-score' }, h('span', { class: 't', text: String(s2) }), ' : ', h('span', { class: 'ct', text: String(s3) })) : null,
+    h('span', { class: 'muted', text: `${clock(time)} / ${clock(r.info.duration)}` }),
+    h('span', { class: 'sp' }),
+    h('button', { class: 'st-btn', title: t('stats.pin.t'), text: statsPinned ? '📌' : '📍', onclick: () => { statsPinned = !statsPinned; renderStats(true); } }),
+    h('button', { class: 'st-btn', text: '✕', onclick: () => showStats(false) })));
+  // the weapons that killed (most kills first) and the items someone took
+  const wsum = new Map<string, number>();
+  for (const s of a) for (const [w, n] of Object.entries(s.weapons)) wsum.set(w, (wsum.get(w) ?? 0) + n);
+  const weapons = [...wsum.entries()].sort((x, y) => y[1] - x[1]).slice(0, 7).map(([w]) => w);
+  const items = KEY_ITEMS.filter((it) => a.some((s) => s.items[it]));
+  const anyTele = a.some((s) => s.teleports > 0);
+  const groups: (2 | 3 | 0)[] = teams ? [2, 3, 0] : [0];
+  for (const team of groups) {
+    const ids = r.players.filter((p) => {
+      const s = playerAt(r, p.id, time);
+      const tm = s?.team || p.team;
+      if (tm === 1) return false;
+      return (teams ? (team === 0 ? tm !== 2 && tm !== 3 : tm === team) : true) && (!!s || a[p.id]!.kills || a[p.id]!.deaths);
+    }).map((p) => p.id).sort((x, y) => a[y]!.frags - a[x]!.frags || a[x]!.deaths - a[y]!.deaths);
+    if (!ids.length) continue;
+    const body = h('tbody');
+    const sum = (f: (s: ArenaStats) => number) => ids.reduce((acc, id) => acc + f(a[id]!), 0);
+    for (const id of ids) {
+      const p = r.players[id]!, s = playerAt(r, id, time), x = a[id]!;
+      const al = !!(s && s.flags & PF.Alive);
+      const tr = h('tr', { class: `${al ? '' : 'dead'}${infoPlayer === id ? ' info' : ''}`, title: t('know.open.t') },
+        h('td', { class: 'nm' }, h('button', { class: `eye${radar.follow === id ? ' on' : ''}`, title: t('follow.tab.t'), text: radar.follow === id ? '◉' : '○',
+          onclick: (e) => { e.stopPropagation(); followInActive(id); renderStats(true); } }), h('span', { class: 'ib', text: 'ⓘ' }), p.name),
+        h('td', null, al ? h('span', { class: 'hpv', style: `--hp:${Math.min(100, s!.hp)}%`, text: String(s!.hp) }) : '—', al && s!.armor ? h('small', { class: 'muted', text: ` ${s!.armor}` }) : null),
+        h('td', { class: 'weap inv' }, inventoryAtNodes(id, s, al, time)),
+        h('td', { class: 'big', text: String(x.frags) }), h('td', { text: String(x.kills) }), h('td', { text: String(x.deaths) }),
+        h('td', { class: x.suicides + x.teamKills ? 'neg' : '', title: t('stats.sui.v', { s: x.suicides, tk: x.teamKills }), text: String(x.suicides + x.teamKills) }),
+        h('td', { text: `${x.eff}%` }),
+        ...weapons.map((w) => h('td', { class: 'muted0', text: x.weapons[w] ? String(x.weapons[w]) : '' })),
+        ...items.map((it) => h('td', { text: x.items[it] ? String(x.items[it]) : '' })),
+        ...(anyTele ? [h('td', { title: t('stats.tele.v', { n: x.telefrags }), text: x.teleports ? String(x.teleports) : '' })] : []),
+        h('td', { class: 'stt' }, al ? null : h('span', { class: 'muted', text: t('stats.dead') })));
+      tr.addEventListener('click', () => { infoPlayer = infoPlayer === id ? null : id; statsPinned = true; renderStats(true); });
+      body.append(tr);
+    }
+    // team totals
+    if (teams && team !== 0) {
+      body.append(h('tr', { class: 'tot' },
+        h('td', { class: 'nm', text: t('stats.total') }), h('td'), h('td'),
+        h('td', { class: 'big', text: String(sum((s) => s.frags)) }), h('td', { text: String(sum((s) => s.kills)) }), h('td', { text: String(sum((s) => s.deaths)) }),
+        h('td', { text: String(sum((s) => s.suicides + s.teamKills)) }), h('td'),
+        ...weapons.map((w) => h('td', { text: String(sum((s) => s.weapons[w] ?? 0) || '') })),
+        ...items.map((it) => h('td', { text: String(sum((s) => s.items[it] ?? 0) || '') })),
+        ...(anyTele ? [h('td', { text: String(sum((s) => s.teleports) || '') })] : []), h('td')));
+    }
+    const head = teams ? (team === 2 ? t('teams.red') : team === 3 ? t('teams.blue') : t('teams.other')) : t('teams.players');
+    const name = team === 2 || team === 3 ? teamNameAt(r, team, time) : '';
+    main.append(h('div', { class: 'st-team' },
+      h('h3', { class: teamClass(team) }, h('span', { text: head + (name ? ` · ${name}` : '') }), team === 2 || team === 3 ? h('span', { class: 'muted', text: String(team === 2 ? s2 : s3) }) : null),
+      h('table', null, h('thead', null, h('tr', null,
+        h('th', { text: t('stats.player') }), h('th', { title: t('stats.hp.t'), text: t('stats.hp') }), h('th', { text: t('stats.weapon') }),
+        h('th', { title: t('score.f.t'), text: t('score.f') }), h('th', { title: t('score.k.t'), text: t('score.k') }), h('th', { title: t('score.d.t'), text: t('score.d') }),
+        h('th', { title: t('score.s.t'), text: t('score.s') }), h('th', { title: t('score.eff.t'), text: t('score.eff') }),
+        ...weapons.map((w) => h('th', { class: 'wcol', title: t('stats.wkills', { w: weaponLabel(w) }), text: weaponShort(w) })),
+        ...items.map((it) => h('th', { class: 'icol', title: t(`item.${it}`), text: ITEM_SHORT[it] ?? it })),
+        ...(anyTele ? [h('th', { title: t('stats.tele.t'), text: t('stats.tele') })] : []),
+        h('th', { text: t('stats.state') }))), body)));
+  }
+  main.append(h('div', { class: 'muted small', text: t('stats.hint.arena') }));
+  box.append(main);
+  const life = infoPlayer !== null ? lifeAt(r, infoPlayer, time) : null;
+  box.classList.toggle('with-info', !!life);
+  if (life && infoPlayer !== null) box.append(infoPanel(life, infoPlayer, scInfo));
+  main.scrollTop = scMain;
+}
+
 /** inventory at a moment (the scoreboard helper reads the global time) */
 function inventoryAtNodes(id: number, s: PlayerNow | null, alive: boolean, tm: number): Node {
   const keep = time;
@@ -956,7 +1107,7 @@ function knowText(k: Know): Node {
     case 'radar': return frag(t('know.radar'), ' ', P(k.other), ' ', h('span', { class: 'muted', text: t('know.via') }), ' ', P(k.via), tail(span));
     case 'hear': {
       const w = k.what ?? '';
-      const what = w.startsWith('nade:') ? t(`g.${w.slice(5)}`) : w.startsWith('c4:') ? t(`know.c4snd.${w.slice(3)}`) : w === 'step' || w === 'jump' || w === 'land' ? t(`slog.${w}`) : weaponLabel(w);
+      const what = w.startsWith('item:') ? t(`item.${w.slice(5)}`) : w.startsWith('nade:') ? t(`g.${w.slice(5)}`) : w.startsWith('c4:') ? t(`know.c4snd.${w.slice(3)}`) : w === 'step' || w === 'jump' || w === 'land' ? t(`slog.${w}`) : weaponLabel(w);
       return frag(t('know.hear'), ' ', h('b', { text: what }), k.other !== undefined ? frag(' ', P(k.other)) : null, k.count && k.count > 1 ? ` ×${k.count}` : '', tail(place, span));
     }
     case 'blind': return frag(t('know.blind'), ' ', P(k.other), tail(t('know.for', { s: (k.duration ?? 0).toFixed(1) })));
@@ -975,11 +1126,12 @@ function infoPanel(r: Round, id: number, scroll: number | null): HTMLElement {
   const p = rep!.players[id]!;
   const geo = !radar.levelMesh || radar.levelMesh.kind === 'moves' ? t('know.geo.none') : radar.levelMesh.kind === 'mesh' ? t('know.geo.mesh') : t('know.geo.nav');
   box.append(h('div', { class: 'ki-head' },
-    h('b', { class: teamClass(rep!.players[id]?.team ?? 0), text: p.name }), h('span', { class: 'muted', text: t('play.round', { n: r.num, total: rep!.rounds.length }) }),
+    h('b', { class: teamClass(rep!.players[id]?.team ?? 0), text: p.name }), h('span', { class: 'muted', text: r.num < 0 ? t('stats.life', { a: clock(r.start), b: clock(r.end ?? r.start) }) : t('play.round', { n: r.num, total: rep!.rounds.length }) }),
     h('span', { class: 'sp' }), h('button', { class: 'st-btn', text: '✕', onclick: () => { infoPlayer = null; shared.infoFocus = null; renderStats(true); redraw(); } })));
   box.append(h('div', { class: 'ki-note', text: t('know.note', { fov: defaultFov(rep!.info.game), sight: SIGHT, geo }) }));
   const chips = h('div', { class: 'ki-chips' });
-  for (const k of KNOW_KINDS) {
+  // Quake: no radar, smokes or flashbangs
+  for (const k of KNOW_KINDS.filter((x) => !isArena(rep!) || (x !== 'radar' && x !== 'smoke' && x !== 'blind'))) {
     const c = h('button', { class: `chip${knowFilter.has(k) ? ' on' : ''}`, title: t(`know.k.${k}`), text: `${KNOW_ICON[k]} ${t(`know.k.${k}`)}` });
     c.addEventListener('click', () => { if (knowFilter.has(k)) knowFilter.delete(k); else knowFilter.add(k); renderStats(true); });
     chips.append(c);
@@ -1025,6 +1177,8 @@ function jumpTo(id: number, k: Know): void {
 /** [T, CT] score at time t: the score after the last finished round */
 function scoreAt(tm: number): [number, number] {
   if (!rep) return [0, 0];
+  // games without rounds (Quake team modes): the team scores the demo sent
+  if (!rep.rounds.length) return teamScoresAt(rep, tm) ?? [0, 0];
   let s: [number, number] = [0, 0];
   for (const r of rep.rounds) if (r.end !== undefined && r.end <= tm) s = [r.scoreT, r.scoreCT];
   return s;
@@ -1092,7 +1246,7 @@ function buildEvents(): void {
   box.append(frag);
 }
 document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
   filter = b.dataset.filter as typeof filter;
   buildEvents();
   markEvents(true);
@@ -1123,10 +1277,21 @@ function setText(id: string, v: string): void {
 function updateHud(): void {
   if (!rep) return;
   const [st, sct] = scoreAt(time);
-  setText('hudScoreT', String(st));
-  setText('hudScoreCT', String(sct));
-  setText('hudNameT', teamNameAt(rep, 2, time));
-  setText('hudNameCT', teamNameAt(rep, 3, time));
+  // free for all (Quake duels and FFA): the two leaders and their frags
+  const ffa = isArena(rep) && !rep.players.some((p) => p.team === 2 || p.team === 3);
+  if (ffa) {
+    const a = arenaStatsAt(rep, time);
+    const top = rep.players.filter((p) => p.team !== 1).map((p) => p.id).sort((x, y) => a[y]!.frags - a[x]!.frags).slice(0, 2);
+    setText('hudScoreT', top[0] !== undefined ? String(a[top[0]]!.frags) : '');
+    setText('hudScoreCT', top[1] !== undefined ? String(a[top[1]]!.frags) : '');
+    setText('hudNameT', top[0] !== undefined ? rep.players[top[0]]!.name : '');
+    setText('hudNameCT', top[1] !== undefined ? rep.players[top[1]]!.name : '');
+  } else {
+    setText('hudScoreT', String(st));
+    setText('hudScoreCT', String(sct));
+    setText('hudNameT', teamNameAt(rep, 2, time));
+    setText('hudNameCT', teamNameAt(rep, 3, time));
+  }
   const r = roundAt(rep, time);
   const label = r ? t('play.round', { n: r.num, total: rep.rounds.length }) + (r.freezeEnd !== undefined && time < r.freezeEnd ? ` · ${t('play.freeze')}` : '') : rep.rounds.length ? t('play.warmup') : '';
   setText('hudRound', label);
@@ -1143,7 +1308,11 @@ function updateHud(): void {
     feed.dataset.key = key;
     clear(feed);
     for (const e of items.slice(-6)) feed.append(h('div', { class: 'kf' }, eventNode(e)));
+    // screen readers: kills as they happen during playback (not the ones passed by a jump)
+    if (playing) for (const e of items) if (e.t > announcedT && time - e.t < 1.5) announce(eventNode(e)?.textContent ?? '');
   }
+  announcedT = Math.max(announcedT, time);
+  if (!playing) announcedT = time;
 }
 
 // ---------- playback ----------
@@ -1256,8 +1425,8 @@ $('btnFit').addEventListener('click', () => { radar.follow = null; radar.fit(); 
 const shared: { path: PathResult | null; targets: PathTarget[]; infoFocus: Radar['infoFocus'] } = { path: null, targets: [], infoFocus: null };
 const pathIds = (): number[] => shared.targets.flatMap((x) => (x.k === 'p' ? [x.id] : []));
 /** data every window shows: the demo, the level, radar images, body sizes */
-const world: { rep: Replay | null; level: LevelMesh | null; layers: Layer[]; ov: Parameters<Radar['setOverview']> | null; zOffset: number; hull: Hull } = {
-  rep: null, level: null, layers: [], ov: null, zOffset: 0, hull: { stand: 72, duck: 54, r: 16, duckZ: 0 },
+const world: { rep: Replay | null; level: LevelMesh | null; layers: Layer[]; ov: Parameters<Radar['setOverview']> | null; zOffset: number; hull: Hull; teleporters: Teleporter[] } = {
+  rep: null, level: null, layers: [], ov: null, zOffset: 0, hull: { stand: 72, duck: 54, r: 16, duckZ: 0 }, teleporters: [],
 };
 function each(f: (r: Radar) => void): void { for (const p of panes.list) f(p.radar); }
 function setLevelAll(m: LevelMesh | null): void { world.level = m; each((r) => r.setLevel(m)); }
@@ -1275,7 +1444,7 @@ const panes = new Panes($('views'), { canvas: $('radar') as HTMLCanvasElement, g
     r.listener = () => paneListener(r);
     r.xray = p.conf.xray;
     r.mini = p.conf.mini;
-    r.zOffset = world.zOffset; r.hull = world.hull;
+    r.zOffset = world.zOffset; r.hull = world.hull; r.teleporters = world.teleporters;
     if (world.rep) { r.setReplay(world.rep); restorePane(p); }
     r.setLevel(world.level);
     r.setLayers(world.layers);
@@ -1329,9 +1498,18 @@ window.addEventListener('blur', () => { if (!statsPinned) showStats(false); });
 document.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  // a focused button takes its own Space / Enter; open dialogs and the tour keep the keys
+  if (tag === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')) return;
+  if (document.querySelector('dialog[open]') || tourActive()) return;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyO') { e.preventDefault(); fileInput.click(); return; }
   if (!rep) return;
+  // keyboard users: Tab moves the focus, the statistics open with T
+  if (e.code === 'Tab' && a11y().tabFocus) return;
   switch (e.code) {
+    case 'KeyT':
+      if (e.ctrlKey || e.metaKey || e.altKey) break;
+      if (statsShown && statsPinned) showStats(false); else { tabDownAt = 0; showStats(true); statsPinned = true; renderStats(true); }
+      break;
     case 'Space': e.preventDefault(); setPlaying(!playing); break;
     case 'ArrowLeft': e.preventDefault(); if (e.shiftKey) roundJump(-1); else seek(time - 5); break;
     case 'ArrowRight': e.preventDefault(); if (e.shiftKey) roundJump(1); else seek(time + 5); break;

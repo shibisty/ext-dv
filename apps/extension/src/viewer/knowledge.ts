@@ -44,6 +44,16 @@ export interface KnowOptions {
   zOffset: number; duckZ: number; goldsrc: boolean;
   ray: Raycaster | null;
   cues: (from: number, to: number) => SoundCue[];
+  /** the game shows teammates' sightings on a radar (CS); not in Quake */
+  radar?: boolean;
+  /** free for all: everyone without a team is an enemy */
+  ffa?: boolean;
+}
+
+/** whether b is an enemy of a (teams 2 / 3; everyone in a free-for-all) */
+function enemies(ta: number, tb: number, o: KnowOptions): boolean {
+  if (o.ffa) return ta !== 1 && tb !== 1;
+  return ta !== tb && (ta === 2 || ta === 3) && (tb === 2 || tb === 3);
 }
 
 /** average settings per game: 4:3 at 90° for the old games, 16:9 (106°) for CS:GO and CS2 */
@@ -125,12 +135,12 @@ export function sightsOfRound(rep: Replay, r: Round, o: KnowOptions): Sight[] {
     const bodies = ids.map((id) => body(rep, id, i));
     for (const oi of ids) {
       const ob = bodies[oi];
-      if (!ob || (ob.team !== 2 && ob.team !== 3)) continue;
+      if (!ob || (!o.ffa && ob.team !== 2 && ob.team !== 3) || ob.team === 1) continue;
       const blind = blindAtT(blinds[oi]!, t);
       const e = eye(ob, o), yaw = (ob.yaw * Math.PI) / 180;
       for (const ti of ids) {
         const tb = bodies[ti];
-        if (!tb || ti === oi || tb.team === ob.team || (tb.team !== 2 && tb.team !== 3)) continue;
+        if (!tb || ti === oi || !enemies(ob.team, tb.team, o)) continue;
         const dx = tb.x - ob.x, dy = tb.y - ob.y;
         const dist = Math.hypot(dx, dy, feet(tb, o) - feet(ob, o));
         let vis = false, smoked = false;
@@ -195,7 +205,7 @@ export function knowledge(rep: Replay, r: Round, id: number, sights: Sight[], o:
   // the radar: enemies seen by teammates while this player did not see them
   const seenBy = (tgt: number, t: number) => mine.some((s) => !s.smoke && s.tgt === tgt && s.t0 <= t + 0.3 && s.t1 >= t - 0.3);
   const radarOpen = new Map<number, Know>();
-  const mates = sights.filter((s) => !s.smoke && s.obs !== id && team(s.obs, s.t0) === myTeam(s.t0) && s.t0 <= death);
+  const mates = o.radar === false ? [] : sights.filter((s) => !s.smoke && s.obs !== id && team(s.obs, s.t0) === myTeam(s.t0) && s.t0 <= death);
   for (const s of mates) {
     if (seenBy(s.tgt, s.t0)) continue;
     const k = radarOpen.get(s.tgt);
@@ -209,10 +219,12 @@ export function knowledge(rep: Replay, r: Round, id: number, sights: Sight[], o:
   const runs = new Map<string, Know>();
   for (const c of o.cues(r.start, Math.min(tEnd, death))) {
     if (!c.pos || c.kind === 'radio' || c.kind === 'death') continue;
+    // other game sounds (Quake): only item pickups tell something (who took the armour, the quad)
+    if (c.kind === 'misc' && !c.label) continue;
     const mine2 = atPlayer(c) && c.player === id;
     if (mine2) continue;
     // teammates' steps, shots and grenades are not information about the enemy
-    if (c.player !== undefined && c.kind !== 'bomb' && team(c.player, c.t) === myTeam(c.t)) continue;
+    if (c.player !== undefined && c.kind !== 'bomb' && !enemies(myTeam(c.t), team(c.player, c.t), o)) continue;
     const me = body(rep, id, frameOf(c.t));
     if (!me) continue;
     const L = { x: me.x, y: me.y, z: me.z, yaw: me.yaw };
@@ -221,7 +233,7 @@ export function knowledge(rep: Replay, r: Round, id: number, sights: Sight[], o:
     const dist = Math.hypot(c.pos[0] - me.x, c.pos[1] - me.y, c.pos[2] - me.z);
     const dz = c.pos[2] - me.z;
     const floor = sp.muffle ? (dz > 0 ? 'above' : 'below') : undefined;
-    const what = c.kind === 'shot' ? c.label ?? '' : c.kind === 'nade' ? `nade:${c.label}` : c.kind === 'bomb' ? `c4:${c.id}` : c.kind;
+    const what = c.kind === 'shot' ? c.label ?? '' : c.kind === 'nade' ? `nade:${c.label}` : c.kind === 'bomb' ? `c4:${c.id}` : c.kind === 'misc' ? `item:${c.label}` : c.kind;
     if (c.id === 'c4_beep') continue;
     const key = `${c.kind}:${c.player ?? -1}:${what}`;
     const run = runs.get(key);

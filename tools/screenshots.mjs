@@ -18,6 +18,8 @@ const demos = {
   csgo: `${D}/Python-demoparser/tests/test.dem`,
   nuke: `${D}/2006-06-30_20h31_JasWebone_Team3D-0606301930-de_nuke.dem.zip`,
   dust2: `${D}/PG-auto-20080818-1128-de_dust2.rar`,
+  dm3: `${D}/quakeworld/20260220-0409_4on4_pex_vs_red[dm3].mvd`,
+  ql: `${D}/quake/ql-qzpractice1hall3.dm_73`,
 };
 async function launch(w = 1600, h = 900) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dv-shot-')), {
@@ -46,15 +48,18 @@ async function open(page, file) {
 const dv = (page, fn, arg) => page.evaluate(fn, arg);
 
 function toWebp(png) {
-  try { execFileSync('cwebp', ['-q', '86', '-quiet', png, '-o', png.replace(/\.png$/, '.webp')]); unlinkSync(png); } catch { /* no cwebp: keep the png */ }
+  const webp = png.replace(/\.png$/, '.webp');
+  try { execFileSync('cwebp', ['-q', '86', '-quiet', png, '-o', webp]); unlinkSync(png); return; } catch { /* no cwebp */ }
+  try { execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', png, '-c:v', 'libwebp', '-quality', '86', webp]); unlinkSync(png); } catch { /* neither: keep the png */ }
 }
 const only = process.argv[2]?.split(',');
 const { ctx, id } = await launch();
 const cache = {};
-async function page(demo, theme = 'dark') {
+async function page(demo, theme = 'dark', a11y = null) {
   const key = demo + theme;
   if (cache[key]) await cache[key].close();
   const p = await viewer(ctx, id, theme);
+  if (a11y) { await p.evaluate((a) => localStorage.setItem('dv.a11y', JSON.stringify(a)), a11y); await p.reload(); }
   await open(p, demos[demo]);
   cache[key] = p;
   return p;
@@ -164,6 +169,51 @@ const S = {
     await p.waitForTimeout(1200);
     await shot(p, 'free');
     await ev(p, () => window.__dv.setFree(false));
+  },
+  // QuakeWorld 4on4 on dm3: a player just out of a teleporter, shotgun tracers, rockets and nails, teleporters on the map
+  async quake() {
+    const p = await page('dm3');
+    const tp = await ev(p, () => { const r = window.__dv.rep; const l = r.events.filter((e) => e.type === 'teleport'); const e = l[Math.floor(l.length / 3)]; return { t: e.t + 0.25, f: e.player }; });
+    await follow(p, tp.f);
+    await at(p, tp.t);
+    await ev(p, (t) => { window.__dv.radar.zoom = 0.55; window.__dv.seek(t); }, tp.t);
+    await shot(p, 'quake');
+  },
+  async quakestats() {
+    const p = await page('dm3');
+    await at(p, 0);
+    await ev(p, () => { window.__dv.seek(window.__dv.rep.info.duration * 0.6); window.__dv.showStats(true); });
+    await shot(p, 'quake-stats');
+    await ev(p, () => window.__dv.showStats(false));
+  },
+  async quake3d() {
+    const p = await page('ql');
+    await view(p, '3d');
+    await at(p, 22, 2500);
+    await shot(p, 'quake-3d');
+  },
+  // the first start: the accessibility settings, then the tour
+  async a11y() {
+    const p = await viewer(ctx, id);
+    await p.evaluate(() => localStorage.removeItem('dv.onboarded'));
+    await p.goto(`chrome-extension://${id}/viewer.html?welcome`);
+    await p.waitForSelector('#dlgA11y[open]');
+    await shot(p, 'a11y');
+    await p.click('#a11yTour');
+    for (let i = 0; i < 7; i++) await p.keyboard.press('ArrowRight');
+    await shot(p, 'tour');
+    await p.keyboard.press('Escape');
+    await p.close();
+  },
+  // high contrast, a readable font and 150 % text
+  async contrast() {
+    const p = await page('nuke', 'dark', { textScale: 1.5, contrast: true, readableFont: true });
+    const r = await ev(p, () => window.__dv.rep.rounds.map((x) => x.start));
+    await at(p, r[3] + 25, 1200);
+    await shot(p, 'contrast');
+    await p.evaluate(() => localStorage.removeItem('dv.a11y'));
+    await p.close();
+    delete cache['nukedark'];
   },
 };
 for (const [k, f] of Object.entries(S)) {

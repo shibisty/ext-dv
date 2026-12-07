@@ -1,6 +1,7 @@
 // Replay state at an arbitrary time: interpolated player positions, live scoreboard, round lookup, active effects.
 
 import { PF, frameAt, grenadeAt, lerpAngle, type GrenadeKind, type Replay, type ReplayEvent, type ReplayGrenade, type Round, type TeamId, type Vec3 } from '@gdrjs/core';
+import { teleportBetween } from './arena';
 
 export interface PlayerNow {
   id: number;
@@ -25,13 +26,28 @@ export function playerAt(rep: Replay, id: number, t: number, i0 = frameAt(rep.fr
   if (i1 !== i0 && tr.flags[i1]! & PF.Present && (tr.flags[i1]! & PF.Alive) === (f & PF.Alive)) {
     const t0 = rep.frames.time[i0]!, t1 = rep.frames.time[i1]!;
     k = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 0;
-    // teleports (respawn, round restart): do not slide across the map
+    // teleports (respawn, round restart): do not slide across the map; teleporters with a known moment are handled below
     const dx = tr.x[i1]! - tr.x[i0]!, dy = tr.y[i1]! - tr.y[i0]!;
-    if (dx * dx + dy * dy > 400 * 400) k = 0;
+    if (dx * dx + dy * dy > 400 * 400 && !teleportBetween(rep, id, rep.frames.time[i0]!, rep.frames.time[i1]!)) k = 0;
   }
   const L = (a: Float32Array) => a[i0]! + (a[i1]! - a[i0]!) * k;
+  let x = L(tr.x), y = L(tr.y), z = L(tr.z);
+  // a teleporter between the two samples: up to it the player moves to its entrance, then on from its exit
+  if (i1 !== i0 && k > 0) {
+    const t0 = rep.frames.time[i0]!, t1 = rep.frames.time[i1]!;
+    const tp = teleportBetween(rep, id, t0, t1);
+    if (tp) {
+      if (t < tp.t) {
+        const q = tp.t > t0 ? (t - t0) / (tp.t - t0) : 1;
+        x = tr.x[i0]! + (tp.from[0] - tr.x[i0]!) * q; y = tr.y[i0]! + (tp.from[1] - tr.y[i0]!) * q; z = tr.z[i0]! + (tp.from[2] - tr.z[i0]!) * q;
+      } else {
+        const q = t1 > tp.t ? (t - tp.t) / (t1 - tp.t) : 1;
+        x = tp.to[0] + (tr.x[i1]! - tp.to[0]) * q; y = tp.to[1] + (tr.y[i1]! - tp.to[1]) * q; z = tp.to[2] + (tr.z[i1]! - tp.to[2]) * q;
+      }
+    }
+  }
   return {
-    id, x: L(tr.x), y: L(tr.y), z: L(tr.z),
+    id, x, y, z,
     yaw: lerpAngle(tr.yaw[i0]!, tr.yaw[i1]!, k),
     pitch: L(tr.pitch),
     hp: tr.hp[i0]!, armor: tr.armor[i0]!, money: tr.money[i0]!,

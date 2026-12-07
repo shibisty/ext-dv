@@ -11,12 +11,14 @@ export interface Bsp30 {
 
 const SKIP_TEX = /^(sky|aaatrigger|clip|origin|null|hint|skip|bevel|{invisible|translucent)/i;
 /** brush entities drawn as solid parts of the level */
-const SOLID_ENTS = /^(func_wall|func_wall_toggle|func_illusionary|func_door|func_door_rotating|func_breakable|func_pushable|func_rotating|func_train|func_tracktrain|func_vehicle|func_plat|func_button)$/;
+const SOLID_ENTS = /^(func_wall|func_wall_toggle|func_illusionary|func_door|func_door_rotating|func_breakable|func_pushable|func_rotating|func_train|func_tracktrain|func_vehicle|func_plat|func_button|func_episodegate|func_bossgate|func_train)$/;
 
 export function readBsp30(buf: Uint8Array): Bsp30 {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const ver = dv.getInt32(0, true);
-  if (ver !== 30) throw new Error(`BSP version ${ver}, expected 30`);
+  // 30 GoldSrc, 29 Quake, "BSP2" Quake with 32-bit faces / edges / clipnodes (the re-release, big community maps)
+  const bsp2 = ver === 0x32505342;
+  if (ver !== 30 && ver !== 29 && !bsp2) throw new Error(`BSP version ${ver}, expected 29, 30 or BSP2`);
   const lump = (i: number) => ({ o: dv.getInt32(4 + i * 8, true), n: dv.getInt32(8 + i * 8, true) });
   // entities
   const le = lump(0);
@@ -46,6 +48,7 @@ export function readBsp30(buf: Uint8Array): Bsp30 {
   const vert = (i: number): [number, number, number] => [dv.getFloat32(lv.o + i * 12, true), dv.getFloat32(lv.o + i * 12 + 4, true), dv.getFloat32(lv.o + i * 12 + 8, true)];
   const edgeV = (se: number): number => {
     const e = dv.getInt32(lse.o + se * 4, true);
+    if (bsp2) return e >= 0 ? dv.getUint32(le2.o + e * 8, true) : dv.getUint32(le2.o + -e * 8 + 4, true);
     return e >= 0 ? dv.getUint16(le2.o + e * 4, true) : dv.getUint16(le2.o + -e * 4 + 2, true);
   };
   // models
@@ -59,13 +62,14 @@ export function readBsp30(buf: Uint8Array): Bsp30 {
   const out: number[] = [];
   const faceTris = (first: number, count: number, off: number[]) => {
     for (let fi = first; fi < first + count; fi++) {
-      const o = lf.o + fi * 20;
-      const firstEdge = dv.getInt32(o + 4, true), numEdges = dv.getInt16(o + 8, true), ti = dv.getInt16(o + 10, true);
+      const o = lf.o + fi * (bsp2 ? 28 : 20);
+      const firstEdge = dv.getInt32(o + (bsp2 ? 8 : 4), true), numEdges = bsp2 ? dv.getInt32(o + 12, true) : dv.getInt16(o + 8, true);
+      const ti = bsp2 ? dv.getInt32(o + 16, true) : dv.getInt16(o + 10, true);
       const miptex = dv.getInt32(lti.o + ti * 40 + 32, true);
       const flags = dv.getInt32(lti.o + ti * 40 + 36, true);
       const name = texNames[miptex] ?? '';
       if (SKIP_TEX.test(name) || flags & 1 /* TEX_SPECIAL: sky, water animations */ && /^(sky|!)/i.test(name)) continue;
-      if (name.startsWith('!')) continue; // water
+      if (name.startsWith('!') || name.startsWith('*')) continue; // water, slime, lava (GoldSrc '!', Quake '*')
       const vs = [] as [number, number, number][];
       for (let k = 0; k < numEdges; k++) vs.push(vert(edgeV(firstEdge + k)));
       for (let k = 1; k + 1 < vs.length; k++) for (const v of [vs[0]!, vs[k]!, vs[k + 1]!]) out.push(v[0] + off[0]!, v[1] + off[1]!, v[2] + off[2]!);
@@ -82,11 +86,13 @@ export function readBsp30(buf: Uint8Array): Bsp30 {
     const off = (e.origin ?? '0 0 0').split(/\s+/).map(Number);
     modelFaces(Number(e.model!.slice(1)), off);
   }
-  const clipnodes = new Int32Array((lc.n / 8) * 3);
-  for (let i = 0; i < lc.n / 8; i++) {
-    clipnodes[i * 3] = dv.getInt32(lc.o + i * 8, true);
-    clipnodes[i * 3 + 1] = dv.getInt16(lc.o + i * 8 + 4, true);
-    clipnodes[i * 3 + 2] = dv.getInt16(lc.o + i * 8 + 6, true);
+  const cs = bsp2 ? 12 : 8;
+  const clipnodes = new Int32Array((lc.n / cs) * 3);
+  for (let i = 0; i < lc.n / cs; i++) {
+    const o = lc.o + i * cs;
+    clipnodes[i * 3] = dv.getInt32(o, true);
+    clipnodes[i * 3 + 1] = bsp2 ? dv.getInt32(o + 4, true) : dv.getInt16(o + 4, true);
+    clipnodes[i * 3 + 2] = bsp2 ? dv.getInt32(o + 8, true) : dv.getInt16(o + 6, true);
   }
   return { tris: Float32Array.from(out), entities, models, planes, clipnodes };
 }

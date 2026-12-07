@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { readResource } from './node_modules/@gmvjs/source2/src/resource';
@@ -16,13 +16,16 @@ import { readKV3 } from './node_modules/@gmvjs/source2/src/kv3';
 import { decodeVtex } from './node_modules/@gmvjs/source2/src/texture';
 import { decodeBmp } from './bmp';
 import { readBsp30 } from './bsp30';
-import { buildGridNav } from './nav16';
+import { QUAKE_HULLS, buildGridNav, buildGridNavFrom } from './nav16';
+import { brushWorld, readIbsp } from './ibsp';
+import { q2MapChecksum } from './md4';
 import { readCs2Nav, type Cs2Nav } from './navcs2';
 import { readSource1Nav } from './navs1';
 import { readVbsp } from './vbsp';
 import { decodeDDS } from './node_modules/@gmvjs/core/src/images/dds';
 import { decodeVTF } from './node_modules/@gmvjs/source1/src/vtf';
 import { writeDvm, type Section } from './dvm';
+import { readTeleporters } from './teleports';
 // the map file's CRC as demos carry it (picks the exact map version for a demo)
 import { bspMapCrc, bspMapCrcs } from '@gdrjs/core';
 
@@ -39,6 +42,96 @@ async function webp(rgba: Uint8Array, w: number, h: number, file: string): Promi
 }
 
 // ---------- GoldSrc: CS 1.6 (cstrike) and Condition Zero (czero, maps *_cz) ----------
+/** Quake (BSP29 / BSP2): the same lumps as GoldSrc; maps of every game folder go into one 'quake' set (names are unique) */
+async function quake(): Promise<void> {
+  const root = join(SRC, 'quake');
+  if (!existsSync(root)) return;
+  mkdirSync(join(OUT, 'quake'), { recursive: true });
+  const seen = new Set<string>();
+  // the original game folders first; the re-release copies only add maps they do not have
+  for (const sub of ['id1', 'hipnotic', 'rogue', 'dopa', 'ctf', 'rr-id1']) {
+    const dir = join(root, sub);
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.bsp') && !/^(test_|b_)/.test(f)).sort()) {
+      const map = f.replace(/\.bsp$/, '').toLowerCase();
+      if (seen.has(map)) continue;
+      const t0 = performance.now();
+      let b;
+      try { b = readBsp30(new Uint8Array(readFileSync(join(dir, f)))); } catch (e) { console.log(map, 'skip:', (e as Error).message); continue; }
+      seen.add(map);
+      const nav = buildGridNav(b, 16, QUAKE_HULLS);
+      const { verts, tri } = weldMesh(b.tris);
+      const sections: Section[] = [
+        { name: 'ix', data: nav.ix }, { name: 'iy', data: nav.iy }, { name: 'z', data: nav.z }, { name: 'flags', data: nav.flags },
+        { name: 'walk', data: nav.walk }, { name: 'drop', data: nav.drop }, { name: 'jump', data: nav.jump },
+        { name: 'meshV', data: Int16Array.from(verts) }, { name: 'meshI', data: verts.length / 3 < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri) },
+      ];
+      // no radar image: the viewer draws it from the mesh (meshradar.ts)
+      const overviews: OverviewMeta[] = [];
+      const raw = new Uint8Array(readFileSync(join(dir, f)));
+      const meta = { game: 'quake', map, nav: { kind: 'grid', cell: nav.cell, x0: nav.x0, y0: nav.y0, ladders: nav.ladders }, overviews, teleporters: readTeleporters(raw) };
+      const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
+      writeFileSync(join(OUT, 'quake', map + '.dvm'), bin);
+      index.maps.push({ game: 'quake', map, file: `quake/${map}.dvm`, nav: 'grid', overviews, bytes: bin.length, version: `(${sub})` });
+      console.log(`quake ${sub}/${map}: ${nav.z.length} cells, ${tri.length / 3} tris, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
+    }
+  }
+}
+
+
+/** Quake II and Quake Live maps (IBSP 38 / 46–47): mesh from faces and patches, walk grid from brushes, radar from the mesh */
+async function idtechIbsp(game: 'quake2' | 'quakelive', subs: string[]): Promise<void> {
+  const root = join(SRC, game);
+  if (!existsSync(root)) return;
+  mkdirSync(join(OUT, game), { recursive: true });
+  const seen = new Set<string>();
+  for (const sub of subs) {
+    const dir = join(root, sub);
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.bsp')).sort()) {
+      const map = f.replace(/\.bsp$/, '').toLowerCase();
+      if (seen.has(map)) continue;
+      const t0 = performance.now();
+      let m;
+      const raw = new Uint8Array(readFileSync(join(dir, f)));
+      // Quake II demos carry the map checksum (CS_MAPCHECKSUM): the exact file is picked by it
+      const crc = game === 'quake2' ? [q2MapChecksum(raw).toString(16).padStart(8, '0')] : undefined;
+      try { m = readIbsp(raw); } catch (e) { console.log(map, 'skip:', (e as Error).message); continue; }
+      seen.add(map);
+      const nav = buildGridNavFrom(brushWorld(m), 16);
+      const { verts, tri } = weldMesh(m.tris);
+      if (verts.some((v) => v < -32768 || v > 32767)) { console.log(map, 'skip: coordinates out of 16-bit range'); continue; }
+      // no radar image: the viewer draws it from the mesh (meshradar.ts)
+      const overviews: OverviewMeta[] = [];
+      const sections: Section[] = [
+        { name: 'ix', data: nav.ix }, { name: 'iy', data: nav.iy }, { name: 'z', data: nav.z }, { name: 'flags', data: nav.flags },
+        { name: 'walk', data: nav.walk }, { name: 'drop', data: nav.drop }, { name: 'jump', data: nav.jump },
+        { name: 'meshV', data: Int16Array.from(verts) }, { name: 'meshI', data: verts.length / 3 < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri) },
+      ];
+      const meta = { game, map, nav: { kind: 'grid', cell: nav.cell, x0: nav.x0, y0: nav.y0, ladders: nav.ladders }, overviews, teleporters: readTeleporters(raw) };
+      const bin = gzipSync(writeDvm(meta, sections), { level: 9 });
+      writeFileSync(join(OUT, game, map + '.dvm'), bin);
+      index.maps.push({ game, map, file: `${game}/${map}.dvm`, nav: 'grid', overviews, bytes: bin.length, version: `(${sub})`, ...(crc ? { crc } : {}) });
+      console.log(`${game} ${sub}/${map}: IBSP ${m.version}, ${m.brushes.length} brushes, ${nav.z.length} cells, ${tri.length / 3} tris, ${(bin.length / 1024).toFixed(0)} KB, ${(performance.now() - t0).toFixed(0)} ms`);
+    }
+  }
+}
+
+/** level mesh: shared vertices on a 1-unit grid, degenerate triangles dropped */
+function weldMesh(tris: Float32Array): { verts: number[]; tri: number[] } {
+  const vmap = new Map<string, number>(), verts: number[] = [], idx: number[] = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    const x = Math.round(tris[i]!), y = Math.round(tris[i + 1]!), z = Math.round(tris[i + 2]!);
+    const k = `${x},${y},${z}`;
+    let v = vmap.get(k);
+    if (v === undefined) { v = verts.length / 3; vmap.set(k, v); verts.push(x, y, z); }
+    idx.push(v);
+  }
+  const tri: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) if (idx[i] !== idx[i + 1] && idx[i + 1] !== idx[i + 2] && idx[i] !== idx[i + 2]) tri.push(idx[i]!, idx[i + 1]!, idx[i + 2]!);
+  return { verts, tri };
+}
+
 async function goldsrc(game: 'cs16' | 'czero'): Promise<void> {
   const dir = join(SRC, game);
   if (!existsSync(dir)) return;
@@ -388,6 +481,37 @@ function sounds(): void {
   }
 }
 
+/**
+ * Quake sounds: every sample of the games' sound/ folders (from the PAK / PK3 files, unpacked to SRC/idsnd/<set>/<folder>/sound),
+ * the first folder that has a name wins; mono Opus, at most 3 s. The ids are the sample paths without "sound/" and the
+ * extension (weapons/rocket1i): the parsers report sounds by these names.
+ */
+function idSounds(): void {
+  const sets: [string, string[]][] = [['quake', ['id1', 'hipnotic', 'rogue', 'ctf']], ['quake2', ['baseq2', 'rogue', 'xatrix']], ['quakelive', ['baseq3']]];
+  for (const [set, subs] of sets) {
+    const list: Record<string, string> = {};
+    const outDir = join(PUB, 'sounds', set);
+    for (const sub of subs) {
+      const root = join(SRC, 'idsnd', set, sub, 'sound');
+      if (!existsSync(root)) continue;
+      const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]));
+      for (const file of walk(root)) {
+        if (!/\.(wav|ogg)$/i.test(file)) continue;
+        const id = file.slice(root.length + 1).replace(/\\/g, '/').replace(/\.(wav|ogg)$/i, '').toLowerCase();
+        if (list[id]) continue;
+        const out = join(outDir, id + '.ogg');
+        mkdirSync(dirname(out), { recursive: true });
+        try {
+          if (!existsSync(out)) execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', file, '-t', '3', '-af', 'afade=t=out:st=2.7:d=0.3', '-ac', '1', '-c:a', 'libopus', '-b:a', '32k', out]);
+          list[id] = `sounds/${set}/${id}.ogg`;
+        } catch { console.log(`sound ${set}/${id}: ffmpeg failed`); }
+      }
+    }
+    if (Object.keys(list).length) index.sounds[set] = list;
+    console.log(`sounds ${set}: ${Object.keys(list).length}`);
+  }
+}
+
 // ONLY=czero,cs16 … rebuilds just these games and keeps the rest of the existing index (and its sounds)
 const ONLY = process.env.ONLY?.split(',').map((x) => x.trim()).filter(Boolean);
 if (ONLY) {
@@ -398,9 +522,13 @@ if (ONLY) {
 const want = (g: string): boolean => !ONLY || ONLY.includes(g);
 if (want('cs16')) await goldsrc('cs16');
 if (want('czero')) await goldsrc('czero');
+if (want('quake')) await quake();
+if (want('quake2')) await idtechIbsp('quake2', ['baseq2', 'rogue', 'xatrix', 'ctf']);
+if (want('quakelive')) await idtechIbsp('quakelive', ['baseq3']);
 if (want('cs2')) await cs2();
 for (const set of SOURCE1) if (want(set.game) || want(set.dir)) await source1(set);
 if (!ONLY || ONLY.includes('sounds')) sounds();
+if (!ONLY || ONLY.includes('idsounds')) idSounds();
 index.maps.sort((a, b) => a.game.localeCompare(b.game) || a.map.localeCompare(b.map));
 writeFileSync(join(OUT, 'index.json'), JSON.stringify(index));
 const total = index.maps.reduce((a, m) => a + m.bytes, 0);

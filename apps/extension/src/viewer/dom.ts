@@ -1,12 +1,14 @@
 // Small DOM builder: pages are built from elements and text nodes (no innerHTML — safe by construction, as AMO requires).
 
 type Kid = Node | string | number | null | undefined | false;
-interface Props { class?: string; title?: string; style?: string; data?: Record<string, string | number>; text?: string; onclick?: (e: MouseEvent) => void }
+interface Props { id?: string; class?: string; title?: string; style?: string; data?: Record<string, string | number>; attrs?: Record<string, string>; text?: string; onclick?: (e: MouseEvent) => void }
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null = null, ...kids: Kid[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (props) {
+    if (props.id) el.id = props.id;
     if (props.class) el.className = props.class;
+    if (props.attrs) for (const [k, v] of Object.entries(props.attrs)) el.setAttribute(k, v);
     if (props.title) el.title = props.title;
     if (props.style) el.setAttribute('style', props.style);
     if (props.data) for (const [k, v] of Object.entries(props.data)) el.dataset[k] = String(v);

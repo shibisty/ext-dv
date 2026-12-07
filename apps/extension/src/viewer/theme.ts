@@ -44,8 +44,8 @@ export function palette(): Record<string, string> {
   const v = (n: string) => cs.getPropertyValue(n).trim();
   return {
     bg: v('--radar-bg'), grid: v('--radar-grid'), walk: v('--radar-walk'), walkHi: v('--radar-walk-hi'), text: v('--text'), muted: v('--muted'),
-    t: v('--team-t'), ct: v('--team-ct'), spec: v('--muted'), dead: v('--dead'), bomb: v('--bomb'), smoke: v('--smoke'), fire: v('--fire'),
+    t: v('--team-t'), ct: v('--team-ct'), ffa: v('--team-ffa'), spec: v('--muted'), dead: v('--dead'), bomb: v('--bomb'), smoke: v('--smoke'), fire: v('--fire'),
     flash: v('--flash'), he: v('--he'), sel: v('--sel'), outline: v('--radar-outline'), panel: v('--panel'),
-    decoy: v('--decoy'), smokeEdge: v('--smoke-edge'), item: v('--item'), itemText: v('--item-text'), markText: v('--mark-text'), path: v('--path'),
+    decoy: v('--decoy'), smokeEdge: v('--smoke-edge'), item: v('--item'), itemText: v('--item-text'), markText: v('--mark-text'), path: v('--path'), tele: v('--tele'), jumppad: v('--jumppad'),
   };
 }

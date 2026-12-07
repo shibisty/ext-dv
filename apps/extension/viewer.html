@@ -39,6 +39,8 @@
         <label><input type="checkbox" data-opt="cutaway"> <span data-i="view.cutaway"></span></label>
         <label><input type="checkbox" data-opt="xray"> <span data-i="view.xray"></span></label>
         <label><input type="checkbox" data-opt="capsules"> <span data-i="view.capsules"></span></label>
+        <label id="optTele"><input type="checkbox" data-opt="teleporters"> <span data-i="view.teleporters"></span></label>
+        <label id="optTracers"><input type="checkbox" data-opt="tracers"> <span data-i="view.tracers"></span></label>
         <label><input type="checkbox" data-opt="soundViz"> <span data-i="view.soundViz"></span></label>
         <label><input type="checkbox" data-opt="deathCam"> <span data-i="view.deathCam"></span></label>
         <div class="legend" id="sLegend">
@@ -61,6 +63,8 @@
       </div>
     </div>
     <button id="btnInfo" class="icon" data-i-title="top.info.t" data-i-aria="top.info.t" disabled>ⓘ</button>
+    <button id="btnTour" class="icon" data-i-title="tour.open.t" data-i-aria="tour.open.t">?</button>
+    <button id="btnA11y" class="icon" data-i-title="a11y.open.t" data-i-aria="a11y.open.t"><span aria-hidden="true">Aa</span></button>
     <select id="lang" class="lang" data-i-title="top.lang.t" data-i-aria="top.lang.t"></select>
     <button id="btnTheme" class="icon" data-i-title="top.theme.t" data-i-aria="top.theme.t">◐</button>
   </header>
@@ -74,7 +78,7 @@
   </aside>
 
   <main id="stage">
-    <div id="views"><canvas id="gl3d" hidden></canvas><canvas id="radar"></canvas></div>
+    <div id="views"><canvas id="gl3d" hidden role="img" data-i-aria="a11y.canvas"></canvas><canvas id="radar" role="img" data-i-aria="a11y.canvas"></canvas></div>
     <div id="viewBar" hidden>
       <button id="btnTop" class="on" data-i="view3d.top" data-i-title="view3d.top.t"></button><button id="btn3d" data-i="view3d.3d" data-i-title="view3d.3d.t"></button><button id="btnXray" data-i="view3d.xray" data-i-title="view3d.xray.t"></button><button id="btnFp" data-i="view3d.fp" data-i-title="view3d.fp.t"></button><button id="btnFree" data-i="view3d.free" data-i-title="view3d.free.t"></button><button id="btnResetCam" class="icon" data-i-title="view3d.reset.t">⟲</button><span class="dd"><button id="btnPanes" class="icon" data-i-title="panes.t">⊞</button>
         <div id="panesMenu" class="menu" hidden>
@@ -100,10 +104,11 @@
     <div id="start">
       <div class="start-box">
         <img src="icons/128.png" alt="" width="96" height="96">
-        <h1 data-i="start.head">Open a Counter-Strike demo</h1>
+        <h1 data-i="start.head">Open a game demo</h1>
         <p data-i="start.text"></p>
         <button id="btnOpen2" class="primary big" data-i="start.button">Choose a demo…</button>
         <p class="muted small" data-i="start.formats"></p>
+        <p class="row start-help"><button id="btnA11yStart" data-i="a11y.open"></button><button id="btnTourStart" data-i="tour.open"></button></p>
         <div id="hltvBox" class="hltv-box" hidden>
           <b data-i="hltv.title"></b> <span id="hltvTitle"></span>
           <div id="hltvMsg" class="muted small"></div>
@@ -118,11 +123,11 @@
 
   <aside id="right">
     <div class="tabs" role="tablist">
-      <button class="tab on" data-filter="kills" data-i="events.kills">Kills</button>
-      <button class="tab" data-filter="all" data-i="events.all">All</button>
-      <button class="tab" data-filter="chat" data-i="events.chat">Chat</button>
+      <button class="tab on" role="tab" aria-selected="true" data-filter="kills" data-i="events.kills">Kills</button>
+      <button class="tab" role="tab" aria-selected="false" data-filter="all" data-i="events.all">All</button>
+      <button class="tab" role="tab" aria-selected="false" data-filter="chat" data-i="events.chat">Chat</button>
     </div>
-    <div id="events" class="events"></div>
+    <div id="events" class="events" role="tabpanel"></div>
   </aside>
 
   <footer id="bottom">
@@ -140,9 +145,36 @@
       <span id="clock" class="clock">0:00 / 0:00</span>
       <span id="roundLabel" class="muted"></span>
     </div>
-    <div class="tl-wrap"><canvas id="timeline"></canvas><span id="tlHint" class="tl-hint" hidden></span></div>
+    <div class="tl-wrap"><canvas id="timeline" role="img" data-i-aria="a11y.timeline"></canvas><span id="tlHint" class="tl-hint" hidden></span></div>
   </footer>
 </div>
+
+<div id="srLive" class="sr-only" aria-live="polite" aria-atomic="false"></div>
+
+<dialog id="dlgA11y" class="dlg" aria-labelledby="a11yTitle">
+  <h2 id="a11yTitle"></h2>
+  <p class="a11y-intro" id="a11yIntro"></p>
+  <label class="a11y-size"><span data-i="a11y.text"></span><input id="a11yText" type="range" min="100" max="175" step="5"><output id="a11yTextOut"></output></label>
+  <div class="a11y-grid">
+    <label><input type="checkbox" data-a11y="contrast"> <span><span data-i="a11y.contrast"></span><small data-i="a11y.contrast.t"></small></span></label>
+    <label><input type="checkbox" data-a11y="readableFont"> <span><span data-i="a11y.font"></span><small data-i="a11y.font.t"></small></span></label>
+    <label><input type="checkbox" data-a11y="reduceMotion"> <span><span data-i="a11y.motion"></span><small data-i="a11y.motion.t"></small></span></label>
+    <label><input type="checkbox" data-a11y="focusRing"> <span><span data-i="a11y.focus"></span><small data-i="a11y.focus.t"></small></span></label>
+    <label><input type="checkbox" data-a11y="tabFocus"> <span><span data-i="a11y.tab"></span><small data-i="a11y.tab.t"></small></span></label>
+    <label><input type="checkbox" data-a11y="announce"> <span><span data-i="a11y.announce"></span><small data-i="a11y.announce.t"></small></span></label>
+  </div>
+  <p class="hint" data-i="a11y.more"></p>
+  <details>
+    <summary data-i="a11y.keys"></summary>
+    <div class="keys" id="a11yKeys"></div>
+  </details>
+  <div class="row">
+    <button id="a11yReset" data-i="a11y.reset"></button>
+    <span class="spacer"></span>
+    <button id="a11yTour" data-i="tour.start"></button>
+    <button id="a11yDone" class="primary"></button>
+  </div>
+</dialog>
 
 <dialog id="dlgMaps" class="dlg">
   <h2 data-i="maps.title"></h2>
@@ -180,7 +212,7 @@
   <p id="ovStatus" class="status"></p>
 </dialog>
 
-<input type="file" id="file" accept=".dem,.zip,.rar,.gz,.bz2,application/octet-stream" hidden>
+<input type="file" id="file" accept=".dem,.dm2,.dm_68,.dm_73,.dm_90,.dm_91,.mvd,.qwd,.zip,.rar,.gz,.bz2,application/octet-stream" hidden>
 <input type="file" id="ovFile" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp" hidden>
 <input type="file" id="ovTxt" accept=".txt,text/plain" hidden>
 <script type="module" src="./src/viewer/main.ts"></script>

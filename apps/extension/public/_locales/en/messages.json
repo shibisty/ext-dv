@@ -3,7 +3,7 @@
     "message": "Demo Viewer — CS demos (GoldSrc, Source, Source 2)"
   },
   "appDesc": {
-    "message": "Replay Counter-Strike demos in 2D/3D: CS 1.6, CS:S, CS:GO, CS2. Opens .dem, zip and rar, also from HLTV match pages."
+    "message": "Replay Counter-Strike and Quake demos in 2D/3D: CS 1.6 to CS2, Quake 1-3, QuakeWorld, Quake Live. Opens .dem, zip, rar, HLTV pages."
   },
   "actionTitle": {
     "message": "Demo Viewer"

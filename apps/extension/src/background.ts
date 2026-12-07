@@ -3,10 +3,12 @@
 
 const msg = (k: string, fallback: string) => chrome.i18n?.getMessage(k) || fallback;
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((d) => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'dv-open', title: msg('menuOpen', 'Open Demo Viewer in a tab'), contexts: ['action'] });
   });
+  // the first install: the viewer opens with the accessibility settings, then the tour
+  if (d.reason === 'install') void chrome.tabs.create({ url: chrome.runtime.getURL('viewer.html?welcome') });
 });
 
 chrome.contextMenus.onClicked.addListener((info) => {

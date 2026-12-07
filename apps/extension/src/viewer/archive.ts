@@ -25,11 +25,11 @@ const ab = (b: Uint8Array): ArrayBuffer => (b.byteOffset === 0 && b.byteLength =
 
 /** demos inside an archive (largest first when names do not tell the order) */
 export async function archiveEntries(bytes: Uint8Array): Promise<DemoEntry[]> {
-  if (isZip(bytes)) return zipEntries(bytes).filter((e) => /\.dem$/i.test(e.name)).map((e) => ({ name: e.name, size: e.size }));
+  if (isZip(bytes)) return zipEntries(bytes).filter((e) => /\.(dem|dm2|dm_\d+|mvd|qwd)$/i.test(e.name)).map((e) => ({ name: e.name, size: e.size }));
   if (isRar(bytes)) {
     const x = await createExtractorFromData({ wasmBinary: await wasmBinary(), data: ab(bytes) });
     const out: DemoEntry[] = [];
-    for (const f of x.getFileList().fileHeaders) if (!f.flags.directory && /\.dem$/i.test(f.name)) out.push({ name: f.name, size: f.unpSize });
+    for (const f of x.getFileList().fileHeaders) if (!f.flags.directory && /\.(dem|dm2|dm_\d+|mvd|qwd)$/i.test(f.name)) out.push({ name: f.name, size: f.unpSize });
     return out;
   }
   return [];

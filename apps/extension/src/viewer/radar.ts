@@ -15,6 +15,8 @@ import { palette } from './theme';
 import type { Know } from './knowledge';
 import { Raycaster } from './raycast';
 import { atPlayer, cueRange, spatial, type Listener, type SoundCue } from './sound';
+import { canvasFont, motionReduced } from './a11y';
+import { arenaAt, teleCenter, weaponColor, TELEPORT_LIFE, TRACER_LIFE, BEAM_LIFE, type Teleporter } from './arena';
 
 export interface RadarOptions {
   names: boolean;
@@ -47,12 +49,16 @@ export interface RadarOptions {
   soundViz: boolean;
   /** first person: after the followed player dies, look through the killer's eyes */
   deathCam: boolean;
+  /** teleporters and jump pads of the map (Quake games), and players going through them */
+  teleporters: boolean;
+  /** shot tracers and flying projectiles (Quake games) */
+  tracers: boolean;
 }
 
 export const DEFAULT_OPTIONS: RadarOptions = {
   names: true, cones: true, trails: false, killLines: true, grenades: true, dead: true, walkmap: true, hp: true,
   paths: true, items: true, timers: true, mapBright: 100, mapContrast: 100, mapSat: 100, markers: 1, cutaway: true,
-  xray: false, capsules: true, soundViz: true, deathCam: true,
+  xray: false, capsules: true, soundViz: true, deathCam: true, teleporters: true, tracers: true,
 };
 
 /** vertical field of view of the 3D camera */
@@ -121,6 +127,11 @@ export class Radar {
   onPickPath: (t: PathTarget | null) => void = () => {};
   /** player hitbox of the game */
   hull: Hull = { stand: 72, duck: 54, r: 16, duckZ: 0 };
+  /** free-for-all games (Quake): players without a team are drawn too, in a neutral colour */
+  freeForAll = false;
+  /** teleporters and jump pads of the map (from the map pack) */
+  teleporters: Teleporter[] = [];
+  private shown(team: number): boolean { return team === 2 || team === 3 || (this.freeForAll && team === 0); }
   /** a piece of information shown in the view cone of a player (Tab → information → ⏵) */
   infoFocus: { id: number; k: Know; fov: number; sight: number } | null = null;
   get levelMesh(): LevelMesh | null { return this.level; }
@@ -575,8 +586,8 @@ export class Radar {
       const bg = hex(C.bg).map((v) => v / 255);
       const tc = hex(C.t).map((v) => v / 255), cc = hex(C.ct).map((v) => v / 255);
       const actors: Actor[] = this.opts.capsules ? players
-        .filter((p) => p.flags & PF.Alive && (p.team === 2 || p.team === 3) && p.id !== this.fpNow?.id)
-        .map((p) => ({ x: p.x, y: p.y, z: this.feet(p), h: this.height(p), r: this.hull.r, col: p.team === 2 ? tc : cc, sel: p.id === this.follow || p.id === this.highlight })) : [];
+        .filter((p) => p.flags & PF.Alive && this.shown(p.team) && p.id !== this.fpNow?.id)
+        .map((p) => ({ x: p.x, y: p.y, z: this.feet(p), h: this.height(p), r: this.hull.r, col: p.team === 2 ? tc : p.team === 3 ? cc : hex(C.ffa).map((v) => v / 255), sel: p.id === this.follow || p.id === this.highlight })) : [];
       const fol = followed && followed.flags & PF.Alive ? followed : undefined;
       this.gl!.draw(this.vp, w, h, this.glPixelRatio(w, h), {
         lo: hex(C.walk).map((v) => v / 255), hi: hex(C.walkHi).map((v) => v / 255), bg,
@@ -593,7 +604,7 @@ export class Radar {
         ghosts: !this.fpNow,
       });
       if (!this.level) {
-        g.fillStyle = C.muted; g.font = '12px system-ui, sans-serif'; g.textAlign = 'left';
+        g.fillStyle = C.muted; g.font = canvasFont(400, 12); g.textAlign = 'left';
         g.fillText('—', 12, h - 12);
       }
     } else {
@@ -644,10 +655,12 @@ export class Radar {
       g.globalAlpha = 1;
     }
 
+    if (this.opts.teleporters !== false && this.teleporters.length) this.drawTeleporters(g, t, S, dim);
+
     this.lastItems = this.opts.items ? fx.items : [];
     this.lastBomb = fx.bomb ? fx.bomb.pos : null;
     if (this.opts.items) {
-      g.font = `600 ${Math.round(9 * S)}px system-ui, sans-serif`;
+      g.font = canvasFont(600, Math.round(9 * S));
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       for (const it of fx.items) {
@@ -797,6 +810,7 @@ export class Radar {
       g.globalAlpha = 1;
     }
 
+    this.drawArena(g, t, S, dim);
     this.drawPath(g, S);
     if (this.opts.soundViz) this.drawSounds(g, t, S, players, dim);
 
@@ -807,18 +821,18 @@ export class Radar {
       players.sort((a, b) => (a.flags & PF.Alive) - (b.flags & PF.Alive) || d.get(b.id)! - d.get(a.id)!);
     }
     const caps = is3d && this.opts.capsules;
-    g.font = `600 ${Math.round(11 * Math.min(1.6, S))}px system-ui, sans-serif`;
+    g.font = canvasFont(600, Math.round(11 * Math.min(1.6, S)));
     g.textAlign = 'center';
     for (const p of players) {
       if (!(p.flags & PF.Alive)) continue;
-      if (p.team !== 2 && p.team !== 3) continue;
+      if (!this.shown(p.team)) continue;
       if (p.id === this.fpNow?.id) continue;
       // first person: only players the eyes can see get a marker and a name
       if (this.fpNow && !this.fpSees(p)) continue;
       const pz = this.feet(p);
       const az = this.anchor(p);
       const [x, y] = this.toScreen(p.x, p.y, az);
-      const col = p.team === 2 ? C.t : C.ct;
+      const col = p.team === 2 ? C.t : p.team === 3 ? C.ct : C.ffa;
       const sel = p.id === this.highlight || p.id === this.follow;
       const chosen = this.pathIds.includes(p.id);
       const faded = dim(pz) && !sel;
@@ -900,13 +914,13 @@ export class Radar {
           g.arc(x, y, r + 5.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, bl.left / bl.dur));
           g.stroke();
           if (bl.left > 0.2) {
-            g.font = `700 ${Math.round(9 * Math.min(1.6, S))}px system-ui, sans-serif`;
+            g.font = canvasFont(700, Math.round(9 * Math.min(1.6, S)));
             const txt = `${bl.left.toFixed(1)}`;
             g.lineWidth = 3; g.strokeStyle = C.bg;
             g.strokeText(txt, x + r + 12, y + 3);
             g.fillStyle = C.flash;
             g.fillText(txt, x + r + 12, y + 3);
-            g.font = `600 ${Math.round(11 * Math.min(1.6, S))}px system-ui, sans-serif`;
+            g.font = canvasFont(600, Math.round(11 * Math.min(1.6, S)));
           }
         }
       }
@@ -936,7 +950,7 @@ export class Radar {
     if (this.freeNow) {
       // where the free camera is and how to fly
       const f = this.fcam;
-      g.font = '600 11px system-ui, sans-serif';
+      g.font = canvasFont(600, 11);
       g.textAlign = 'center';
       const txt = `${this.freeHint} · x ${Math.round(f.x)} y ${Math.round(f.y)} z ${Math.round(f.z)}`;
       const tw = g.measureText(txt).width + 18;
@@ -948,10 +962,160 @@ export class Radar {
     if (this.mini) this.drawMinimap(g, w, h, players, fx);
     if (glLost) {
       g.fillStyle = C.bg; g.globalAlpha = 0.85; g.fillRect(0, h / 2 - 34, w, 68); g.globalAlpha = 1;
-      g.fillStyle = C.text; g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center';
+      g.fillStyle = C.text; g.font = canvasFont(600, 13); g.textAlign = 'center';
       g.fillText(this.lostText, w / 2, h / 2 + 4);
     }
   }
+  /**
+   * teleporters (a swirl at the entrance, a ring with the facing at the exit, a faint arc between them) and jump pads
+   * (an arc to where they throw the player)
+   */
+  private drawTeleporters(g: CanvasRenderingContext2D, t: number, S: number, dim: (z: number) => boolean): void {
+    const C = this.colors;
+    g.save();
+    for (const tp of this.teleporters) {
+      const c = teleCenter(tp);
+      const tele = tp.kind === 'teleport';
+      const col = tele ? C.tele : C.jumppad;
+      const r = Math.max(14, Math.min(48, Math.max(tp.max[0] - tp.min[0], tp.max[1] - tp.min[1]) / 2));
+      const fade = dim(c[2]) ? 0.4 : 1;
+      const [x, y] = this.toScreen(c[0], c[1], c[2]);
+      const rpx = Math.max(8 * S, r * this.ppu(c[0], c[1], c[2]));
+      if (tp.dest) {
+        // the link: an arc from the entrance to the exit (dashed for teleporters: no flight in between)
+        const [dx, dy] = this.toScreen(tp.dest[0], tp.dest[1], tp.dest[2]);
+        const mx = (x + dx) / 2, my = (y + dy) / 2, len = Math.hypot(dx - x, dy - y);
+        const bend = Math.min(80, len * 0.25);
+        const nx = len ? -(dy - y) / len : 0, ny = len ? (dx - x) / len : 0;
+        const qx = mx + nx * bend, qy = my + ny * bend;
+        g.globalAlpha = (tele ? 0.38 : 0.6) * fade;
+        g.strokeStyle = col;
+        g.lineWidth = tele ? 1.3 : 1.8;
+        g.setLineDash(tele ? [5, 5] : []);
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(qx, qy, dx, dy); g.stroke();
+        g.setLineDash([]);
+        // the arrow head at the end of the arc
+        const a = Math.atan2(dy - qy, dx - qx), ah = 7 * S;
+        g.fillStyle = col;
+        g.beginPath(); g.moveTo(dx, dy); g.lineTo(dx - Math.cos(a - 0.4) * ah, dy - Math.sin(a - 0.4) * ah); g.lineTo(dx - Math.cos(a + 0.4) * ah, dy - Math.sin(a + 0.4) * ah); g.closePath(); g.fill();
+        if (tele) {
+          // the exit: a ring, and the way the player faces after it
+          g.globalAlpha = 0.85 * fade;
+          g.lineWidth = 1.5;
+          circle(g, dx, dy, 6 * S);
+          g.stroke();
+          if (tp.yaw !== undefined) {
+            const ya = (tp.yaw * Math.PI) / 180;
+            const [fx, fy] = this.toScreen(tp.dest[0] + Math.cos(ya) * 40, tp.dest[1] + Math.sin(ya) * 40, tp.dest[2]);
+            const fa = Math.atan2(fy - dy, fx - dx);
+            g.beginPath(); g.moveTo(dx + Math.cos(fa) * 6 * S, dy + Math.sin(fa) * 6 * S); g.lineTo(dx + Math.cos(fa) * 12 * S, dy + Math.sin(fa) * 12 * S); g.stroke();
+          }
+        }
+      }
+      // the entrance: a turning swirl (teleporter) or a pad with chevrons (jump pad)
+      // on the floor (a world circle, flat in 3D); never smaller than a marker on a far zoom
+      const disc = () => { if (rpx > r * this.ppu(c[0], c[1], c[2]) + 0.5) circle(g, x, y, rpx); else this.wcircle(g, c[0], c[1], c[2], r); };
+      g.globalAlpha = 0.28 * fade;
+      g.fillStyle = col;
+      disc();
+      g.fill();
+      g.globalAlpha = 0.95 * fade;
+      g.strokeStyle = col;
+      g.lineWidth = 1.6;
+      disc();
+      g.stroke();
+      if (tele) {
+        const rot = motionReduced() ? 0 : t * 2.2;
+        g.lineWidth = 1.4;
+        for (let k = 0; k < 3; k++) {
+          const a0 = rot + (k * Math.PI * 2) / 3;
+          g.beginPath(); g.arc(x, y, rpx * 0.62, a0, a0 + 1.4); g.stroke();
+        }
+      } else {
+        g.lineWidth = 1.6;
+        const k = Math.min(rpx * 0.5, 7 * S);
+        for (const o of [-0.35, 0.35]) { g.beginPath(); g.moveTo(x - k, y + k * (0.4 + o)); g.lineTo(x, y - k * (0.4 - o)); g.lineTo(x + k, y + k * (0.4 + o)); g.stroke(); }
+      }
+    }
+    g.restore();
+  }
+
+  /** shots, projectiles and players going through teleporters at time t */
+  private drawArena(g: CanvasRenderingContext2D, t: number, S: number, dim: (z: number) => boolean): void {
+    const rep = this.rep!, C = this.colors;
+    const tracers = this.opts.tracers !== false, tele = this.opts.teleporters !== false;
+    if (!tracers && !tele) return;
+    const a = arenaAt(rep, t);
+    if (!a.missiles.length && !a.tracers.length && !a.teleports.length) return;
+    const zo = this.zOffset;
+    g.save();
+    g.lineCap = 'round';
+    if (tracers) {
+      for (const { e, age } of a.tracers) {
+        const beam = e.weapon === 'lightning';
+        const life = beam ? BEAM_LIFE : TRACER_LIFE;
+        const fade = (1 - age / life) * (dim(e.from[2]) && dim(e.to[2]) ? 0.4 : 1);
+        const [x0, y0] = this.toScreen(e.from[0], e.from[1], e.from[2]);
+        const [x1, y1] = this.toScreen(e.to[0], e.to[1], e.to[2]);
+        const col = weaponColor(e.weapon);
+        const wide = beam || /rail/.test(e.weapon);
+        if (wide) {
+          // a glow under the beam
+          g.globalAlpha = 0.3 * fade; g.strokeStyle = col; g.lineWidth = 6 * S;
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        }
+        g.globalAlpha = (wide ? 1 : 0.75) * fade;
+        g.strokeStyle = col;
+        g.lineWidth = (wide ? 2 : 1.2) * S;
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        if (!beam) { g.fillStyle = col; circle(g, x1, y1, 1.8 * S); g.fill(); }
+      }
+      for (const { m, pos, tail } of a.missiles) {
+        const col = weaponColor(m.weapon);
+        const fade = dim(pos[2]) ? 0.45 : 1;
+        const [x, y] = this.toScreen(pos[0], pos[1], pos[2]);
+        if (tail.length) {
+          g.globalAlpha = 0.6 * fade; g.strokeStyle = col; g.lineWidth = 2.5 * S;
+          g.beginPath(); g.moveTo(x, y);
+          for (const q of tail) { const [tx, ty] = this.toScreen(q[0], q[1], q[2]); g.lineTo(tx, ty); }
+          g.stroke();
+        }
+        const big = /rocket|bfg|grenade|prox/.test(m.weapon);
+        g.globalAlpha = fade;
+        g.fillStyle = col;
+        circle(g, x, y, (big ? 3.6 : 2.2) * S);
+        g.fill();
+        if (big) { g.strokeStyle = C.outline; g.lineWidth = 1; g.stroke(); }
+      }
+    }
+    if (tele) {
+      for (const { e, age } of a.teleports) {
+        const k = age / TELEPORT_LIFE, fade = 1 - k;
+        const team = rep.tracks[e.player]?.team[Math.max(0, frameAt(rep.frames, e.t))] ?? 0;
+        const col = team === 2 ? C.t : team === 3 ? C.ct : C.tele;
+        const [x0, y0] = this.toScreen(e.from[0], e.from[1], e.from[2] + zo);
+        const [x1, y1] = this.toScreen(e.to[0], e.to[1], e.to[2] + zo);
+        // the jump: a bright arc from where the player went in to where they came out
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, len = Math.hypot(x1 - x0, y1 - y0);
+        const nx = len ? -(y1 - y0) / len : 0, ny = len ? (x1 - x0) / len : 0, bend = Math.min(90, len * 0.3);
+        g.globalAlpha = 0.9 * fade;
+        g.strokeStyle = C.tele;
+        g.lineWidth = 2.5;
+        g.setLineDash([2, 5]);
+        g.lineDashOffset = motionReduced() ? 0 : -t * 40;
+        g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx + nx * bend, my + ny * bend, x1, y1); g.stroke();
+        g.setLineDash([]);
+        // rings: one closing at the entrance, one opening at the exit
+        g.strokeStyle = col;
+        g.lineWidth = 2;
+        g.globalAlpha = fade;
+        circle(g, x0, y0, (14 - 10 * Math.min(1, k * 2)) * S); g.stroke();
+        circle(g, x1, y1, (4 + 22 * Math.min(1, k * 1.5)) * S); g.stroke();
+      }
+    }
+    g.restore();
+  }
+
   /** controls of the free camera (main.ts sets it in the user's language) */
   freeHint = 'WASD · Q/E · Shift · mouse';
   /** text over the view while the WebGL context is lost (main.ts sets it in the user's language) */
@@ -1001,16 +1165,16 @@ export class Radar {
     // the followed player's view cone
     if (fol && fol.flags & PF.Alive) {
       const [x, y] = P(fol.x, fol.y), a = (-fol.yaw * Math.PI) / 180, half = (this.fp ? 53 : 45) * (Math.PI / 180);
-      g.fillStyle = fol.team === 2 ? C.t : C.ct;
+      g.fillStyle = fol.team === 2 ? C.t : fol.team === 3 ? C.ct : C.ffa;
       g.globalAlpha = 0.25;
       g.beginPath(); g.moveTo(x, y); g.arc(x, y, S * 0.18, a - half, a + half); g.closePath(); g.fill();
       g.globalAlpha = 1;
     }
     for (const p of players) {
-      if (!(p.flags & PF.Alive) || (p.team !== 2 && p.team !== 3)) continue;
+      if (!(p.flags & PF.Alive) || !this.shown(p.team)) continue;
       const [x, y] = P(p.x, p.y);
       const me = p.id === this.follow;
-      g.fillStyle = p.team === 2 ? C.t : C.ct;
+      g.fillStyle = p.team === 2 ? C.t : p.team === 3 ? C.ct : C.ffa;
       circle(g, x, y, me ? 4.5 : 3.2);
       g.fill();
       g.strokeStyle = me ? C.sel : C.outline;
@@ -1062,17 +1226,17 @@ export class Radar {
     const name = rep.players[p.id]?.name ?? '';
     const stance = p.flags & PF.Air ? ' ▲' : p.flags & PF.Ducking ? ' ▼' : '';
     const txt = `${name} · ${p.hp} HP${p.armor ? ` · ${p.armor} AP` : ''}${p.weapon ? ` · ${weaponLabel(p.weapon)}` : ''}${stance}`;
-    g.font = '600 13px system-ui, sans-serif';
+    g.font = canvasFont(600, 13);
     g.textAlign = 'center';
     const tw = g.measureText(txt).width + 20;
     g.fillStyle = 'rgba(0,0,0,0.55)';
     roundRect(g, cx - tw / 2, h - 34, tw, 24, 6); g.fill();
-    g.fillStyle = p.team === 2 ? C.t : C.ct;
+    g.fillStyle = p.team === 2 ? C.t : p.team === 3 ? C.ct : C.ffa;
     g.fillText(txt, cx, h - 17);
     // looking through the killer's eyes: whose death brought us here (at the top, under the score)
     if (this.follow !== null && p.id !== this.follow) {
       const who = tr('fp.spec', { victim: rep.players[this.follow]?.name ?? '' });
-      g.font = '600 12px system-ui, sans-serif';
+      g.font = canvasFont(600, 12);
       const vw = g.measureText(who).width + 18;
       g.fillStyle = 'rgba(0,0,0,0.55)';
       roundRect(g, cx - vw / 2, 74, vw, 22, 6); g.fill();
@@ -1092,7 +1256,7 @@ export class Radar {
     const p = players.find((x) => x.id === F.id);
     if (!p || !(p.flags & PF.Alive)) return;
     const active = t >= k.t - 0.05 && t <= (k.t1 ?? k.t) + 0.4;
-    const col = p.team === 2 ? C.t : C.ct;
+    const col = p.team === 2 ? C.t : p.team === 3 ? C.ct : C.ffa;
     const fz = this.feet(p);
     // the cone: field of view out to the distance of the thing (or the sight distance)
     const R = Math.max(500, Math.min(F.sight, (k.dist ?? 1500) + 300));
@@ -1152,7 +1316,21 @@ export class Radar {
   private drawSounds(g: CanvasRenderingContext2D, t: number, S: number, players: PlayerNow[], dim: (z: number) => boolean): void {
     const C = this.colors, rep = this.rep!;
     const LIFE = 1.3, SPREAD = 0.45;
-    const cues = this.soundCues(t - LIFE, t).filter((c) => c.pos && c.kind !== 'radio');
+    // Quake demos record every sound the game made: the map shows the loud ones (shots, deaths), not pickups and pains
+    const all = this.soundCues(t - LIFE, t).filter((c) => c.pos && c.kind !== 'radio' && c.kind !== 'misc');
+    // rapid fire (nailguns, lightning, machine guns): one wave per player and sound every 0.35 s, not one per shot
+    const last = new Map<string, number>();
+    const cues: SoundCue[] = [];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const c = all[i]!;
+      if (c.kind === 'shot' && c.player !== undefined) {
+        const k = `${c.player}|${c.id}`, l = last.get(k);
+        if (l !== undefined && l - c.t < 0.35) continue;
+        last.set(k, c.t);
+      }
+      cues.push(c);
+    }
+    cues.reverse();
     if (!cues.length) return;
     const L = this.listener();
     const teamCol = (id: number | undefined) => {
@@ -1215,7 +1393,7 @@ export class Radar {
         const what = c.label ? weaponLabel(c.label === 'he' ? 'hegrenade' : c.label === 'flash' ? 'flashbang' : c.label === 'smoke' ? 'smokegrenade' : c.label) : '';
         const txt = [what, who].filter(Boolean).join(' · ');
         if (txt) {
-          g.font = `600 ${Math.round(9.5 * Math.min(1.5, S))}px system-ui, sans-serif`;
+          g.font = canvasFont(600, Math.round(9.5 * Math.min(1.5, S)));
           g.textAlign = 'left';
           g.lineWidth = 3; g.strokeStyle = C.bg;
           g.strokeText(txt, sx + 9 * S, sy + 12 * S);
@@ -1272,7 +1450,7 @@ export class Radar {
   private drawTargets(g: CanvasRenderingContext2D, S: number): void {
     if (this.targets.length < 2) return;
     const C = this.colors;
-    g.font = `700 ${Math.round(10 * Math.min(1.6, S))}px system-ui, sans-serif`;
+    g.font = canvasFont(700, Math.round(10 * Math.min(1.6, S)));
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     this.targets.forEach((tg, i) => {
@@ -1398,7 +1576,7 @@ export class Radar {
     g.strokeStyle = C.outline;
     g.stroke();
     if (r >= 5) {
-      g.font = `700 ${Math.round(r * 1.25)}px system-ui, sans-serif`;
+      g.font = canvasFont(700, Math.round(r * 1.25), false);
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = C.markText;
@@ -1421,7 +1599,7 @@ export class Radar {
     g.stroke();
     g.globalAlpha = fade;
     g.fillStyle = C.text;
-    g.font = `700 ${Math.round(r * 0.9)}px system-ui, sans-serif`;
+    g.font = canvasFont(700, Math.round(r * 0.9), false);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(String(Math.ceil(left)), x, y + 0.5);

@@ -4,7 +4,7 @@
 // Following a player, the sounds are heard as that player hears them: direction around the head (HRTF, front and back),
 // their own steps and shots close, and sounds from another floor muffled.
 
-import { STEP, stepIndex, type Replay, type ReplayEvent } from '@gdrjs/core';
+import { STEP, frameAt, stepIndex, type Replay, type ReplayEvent } from '@gdrjs/core';
 import { playerAt, type Detonation } from './state';
 
 export interface Listener {
@@ -16,7 +16,7 @@ export interface Listener {
 }
 
 /** what made a sound (for its color and label on the map) */
-export type SoundKind = 'shot' | 'step' | 'jump' | 'land' | 'nade' | 'bomb' | 'death' | 'radio';
+export type SoundKind = 'shot' | 'step' | 'jump' | 'land' | 'nade' | 'bomb' | 'death' | 'radio' | 'misc';
 
 /** a sound to play: when, where, how loud, how far it carries, whose, what */
 export interface SoundCue {
@@ -37,8 +37,19 @@ export const STEP_RANGE = 1100;
 /** height difference that counts as another floor: the sound comes muffled */
 export const FLOOR_DZ = 110;
 
-/** which sound set fits the demo: CS2 sounds for CS:GO and CS2, CS 1.6 sounds for GoldSrc and CS:S */
-export function soundSet(game: string): 'cs2' | 'cs16' { return game === 'cs2' || game === 'csgo' ? 'cs2' : 'cs16'; }
+/**
+ * which sound set fits the demo: CS2 sounds for CS:GO and CS2, CS 1.6 sounds for GoldSrc and CS:S; the Quake games have
+ * their own samples (the demos tell which one played)
+ */
+export function soundSet(game: string): string {
+  if (game === 'quake' || game === 'quakeworld') return 'quake';
+  if (game === 'quake2') return 'quake2';
+  if (game === 'quake3' || game === 'quake3ta' || game === 'quakelive') return 'quakelive';
+  return game === 'cs2' || game === 'csgo' ? 'cs2' : 'cs16';
+}
+
+/** audible distance of the Quake games' sounds (sound_nominal_clip_dist 1000, plus a margin) */
+export const QUAKE_RANGE = 1500;
 
 export class SoundPlayer {
   private ctx: AudioContext | null = null;
@@ -62,6 +73,7 @@ export class SoundPlayer {
     this.set = set;
     this.files = files ?? {};
     this.buffers.clear();
+    this.resolved.clear();
   }
 
   private audio(): AudioContext | null {
@@ -99,11 +111,30 @@ export class SoundPlayer {
   /** load the sounds of the set in advance (shots must not lag) */
   preload(ids: string[]): void { for (const id of ids) void this.buffer(id); }
 
-  has(id: string): boolean { return id in this.files; }
+  has(id: string): boolean { return this.resolve(id) !== ''; }
+
+  /**
+   * the file id for a sound id: the sound itself, or the nearest one the set has (a player model without its own sounds
+   * uses the default model's; Quake Live calls the plain footsteps "boot")
+   */
+  private resolved = new Map<string, string>();
+  private resolve(id: string): string {
+    if (id in this.files) return id;
+    let r = this.resolved.get(id);
+    if (r !== undefined) return r;
+    r = '';
+    const m = /^player\/[^/]+\/(.+)$/.exec(id);
+    if (m && m[1] !== undefined && !id.startsWith('player/footsteps/')) for (const d of ['sarge', 'male']) if (`player/${d}/${m[1]}` in this.files) { r = `player/${d}/${m[1]}`; break; }
+    const f = /^player\/footsteps\/step(\d)$/.exec(id);
+    if (!r && f && `player/footsteps/boot${f[1]}` in this.files) r = `player/footsteps/boot${f[1]}`;
+    this.resolved.set(id, r);
+    return r;
+  }
 
   /** play a sound at a world point (or everywhere when pos is null) */
-  play(id: string, pos: [number, number, number] | null | undefined, L: Listener, gain = 1, range = SOUND_RANGE, player?: number): void {
-    if (this.muted || !this.files[id]) return;
+  play(sid: string, pos: [number, number, number] | null | undefined, L: Listener, gain = 1, range = SOUND_RANGE, player?: number): void {
+    const id = this.resolve(sid);
+    if (this.muted || !id) return;
     const ctx = this.audio();
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
@@ -208,6 +239,48 @@ export function shotSound(weapon: string): string {
   return m[weapon] ?? weapon;
 }
 
+/** the demo recorded the sounds the game played (Quake games): they are played as they are, nothing is made up */
+const gameSoundCache = new WeakMap<Replay, boolean>();
+export function hasGameSounds(rep: Replay): boolean {
+  let v = gameSoundCache.get(rep);
+  if (v === undefined) { v = rep.events.some((e) => e.type === 'sound'); gameSoundCache.set(rep, v); }
+  return v;
+}
+
+/** what kind of sound a Quake sample is (for its picture on the map and the sound list) */
+export function sampleKind(name: string, player: number | undefined): SoundKind {
+  if (/footsteps\/|\/step\d|player\/(land|wade)/.test(name)) return 'step';
+  if (/land\d?$|\/land2?$|fall\d/.test(name) && name.startsWith('player/')) return 'land';
+  if (/jump/.test(name) && name.startsWith('player/')) return 'jump';
+  if (/death\d|udeath|gib|h2odeath|teledth|drown\d?$/.test(name) && !/pain/.test(name)) return 'death';
+  if (player !== undefined && /^(weapons|hipweap|plasma)\//.test(name) && !/bounce|tink|ric\d|pkup|lock4|noammo|lowammo|change|hgrenb|rocklx|r_exp|explode|plasmx|wnalimp/.test(name)) return 'shot';
+  return 'misc';
+}
+
+/** item sounds of the Quake games → the item (heard pickups are information about the enemy) */
+const PICKUP_SOUND: Record<string, string> = {
+  'items/armor1': 'armor', 'items/r_item2': 'mega_health', 'items/damage': 'quad', 'items/protect': 'pentagram', 'items/inv1': 'ring',
+  'weapons/pkup': 'weapon', 'misc/ar1_pkup': 'armor', 'items/m_health': 'mega_health', 'misc/w_pkup': 'weapon', 'items/health1': 'health',
+  'items/n_health': 'health', 'items/l_health': 'health', 'items/s_health': 'health', 'items/r_item1': 'health',
+};
+
+/** the recorded sounds of a Quake demo between two moments */
+function gameSoundsBetween(rep: Replay, lo: number, to: number, out: SoundCue[]): void {
+  const ev = rep.events;
+  for (let i = lo; i < ev.length && ev[i]!.t <= to; i++) {
+    const e = ev[i]!;
+    if (e.type !== 'sound') continue;
+    const id = e.name.replace(/\.(wav|ogg)$/, '');
+    const kind = sampleKind(id, e.player);
+    let label: string | undefined = kind === 'misc' ? PICKUP_SOUND[id] : undefined;
+    if (kind === 'shot' && e.player !== undefined) {
+      const tr = rep.tracks[e.player], f = frameAt(rep.frames, e.t);
+      if (tr && f >= 0) label = rep.strings[tr.weapon[f]!] || undefined;
+    }
+    out.push({ id, t: e.t, pos: e.pos ?? null, gain: e.volume ?? 1, range: kind === 'step' || kind === 'jump' || kind === 'land' ? STEP_RANGE : QUAKE_RANGE, player: e.player, kind, label });
+  }
+}
+
 /** what to play between two moments of playback (from < t ≤ to) */
 export function soundsBetween(rep: Replay, dets: Detonation[], from: number, to: number): SoundCue[] {
   const out: SoundCue[] = [];
@@ -215,6 +288,7 @@ export function soundsBetween(rep: Replay, dets: Detonation[], from: number, to:
   // first event after `from` (events are sorted by time)
   let lo = 0, hi = ev.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (ev[m]!.t <= from) lo = m + 1; else hi = m; }
+  if (hasGameSounds(rep)) { gameSoundsBetween(rep, lo, to, out); return out; }
   for (let i = lo; i < ev.length && ev[i]!.t <= to; i++) {
     const e: ReplayEvent = ev[i]!;
     switch (e.type) {
