@@ -91,10 +91,16 @@ describe('Demo Viewer extension', () => {
   it('pages load, language and theme switch', async () => {
     const page = await viewer();
     await expect.poll(() => page.locator('#btnOpen').textContent()).toBeTruthy();
+    // a language is loaded on demand: the labels change a moment later
     await page.selectOption('#lang', 'ru');
-    expect(await page.locator('#btnOpen').textContent()).toBe('Открыть демку…');
+    await expect.poll(() => page.locator('#btnOpen').textContent()).toBe('Открыть демку…');
+    await page.selectOption('#lang', 'de');
+    await expect.poll(() => page.locator('#btnOpen').textContent()).toBe('Demo öffnen…');
+    await page.selectOption('#lang', 'ar');
+    await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
     await page.selectOption('#lang', 'en');
-    expect(await page.locator('#btnOpen').textContent()).toBe('Open demo…');
+    await expect.poll(() => page.locator('#btnOpen').textContent()).toBe('Open demo…');
+    expect(await page.evaluate(() => document.documentElement.dir)).toBe('ltr');
     const before = await page.evaluate(() => document.documentElement.dataset.theme);
     await page.click('#btnTheme');
     const after = await page.evaluate(() => document.documentElement.dataset.theme);

@@ -116,9 +116,9 @@ export interface Sight { obs: number; tgt: number; t0: number; t1: number; dist:
 
 /**
  * who saw whom during the round: spans of visibility for every pair of enemies (and spans where only smoke hid the enemy
- * inside the view cone). Cached per round by the caller.
+ * inside the view cone). Cached per round by the caller. `only`: just this observer (no radar: nobody else's sight matters)
  */
-export function sightsOfRound(rep: Replay, r: Round, o: KnowOptions): Sight[] {
+export function sightsOfRound(rep: Replay, r: Round, o: KnowOptions, only?: number): Sight[] {
   const [a, b] = roundFrames(rep, r);
   const R = smokeRadius(rep);
   const smokes: Smoke[] = detonations(rep).filter((d) => d.kind === 'smoke' && d.end > r.start && d.t < (r.end ?? Infinity) + 1)
@@ -134,6 +134,7 @@ export function sightsOfRound(rep: Replay, r: Round, o: KnowOptions): Sight[] {
     const t = rep.frames.time[i]!;
     const bodies = ids.map((id) => body(rep, id, i));
     for (const oi of ids) {
+      if (only !== undefined && oi !== only) continue;
       const ob = bodies[oi];
       if (!ob || (!o.ffa && ob.team !== 2 && ob.team !== 3) || ob.team === 1) continue;
       const blind = blindAtT(blinds[oi]!, t);

@@ -644,6 +644,8 @@ function updatePath(force = false): void {
 
 async function setReplay(r: Replay): Promise<void> {
   rep = r;
+  // what the players could know belongs to the previous demo
+  sightCache.clear(); knowCache.clear(); infoCache = null; infoPlayer = null; statsRound = null;
   shared.targets.splice(0);
   routeNote = '';
   shared.path = null;
@@ -865,12 +867,12 @@ function showStats(on: boolean): void {
 
 // knowledge is computed once per round (who saw whom) and per player
 let ray: Raycaster | null = null, rayFor: LevelMesh | null = null;
-const sightCache = new Map<number, Sight[]>();
+const sightCache = new Map<string, Sight[]>();
 const knowCache = new Map<string, Know[]>();
 function knowOptions(): KnowOptions | null {
   if (!rep) return null;
   const lv = radar.levelMesh;
-  if (lv !== rayFor) { rayFor = lv; ray = lv && lv.kind !== 'moves' ? new Raycaster(lv) : null; sightCache.clear(); knowCache.clear(); }
+  if (lv !== rayFor) { rayFor = lv; ray = lv && lv.kind !== 'moves' ? new Raycaster(lv) : null; sightCache.clear(); knowCache.clear(); infoCache = null; }
   const arena = isArena(rep);
   return { fov: defaultFov(rep.info.game), sight: SIGHT, zOffset: radar.zOffset, duckZ: radar.hull.duckZ, goldsrc: rep.info.engine === 'goldsrc', ray, cues: cuesBetween,
     // Quake: no radar; without teams everyone is an enemy
@@ -879,8 +881,11 @@ function knowOptions(): KnowOptions | null {
 const SIGHT = 3000;
 function knowOf(r: Round, id: number): Know[] {
   const o = knowOptions()!;
-  let s = sightCache.get(r.num);
-  if (!s) { s = sightsOfRound(rep!, r, o); sightCache.set(r.num, s); }
+  // without a radar only the player's own sight counts: no need to trace everyone (Quake lives)
+  const only = o.radar === false ? id : undefined;
+  const sk = only === undefined ? `${r.num}` : `${r.num}:${id}`;
+  let s = sightCache.get(sk);
+  if (!s) { s = sightsOfRound(rep!, r, o, only); sightCache.set(sk, s); }
   const key = `${r.num}:${id}`;
   let k = knowCache.get(key);
   if (!k) { k = knowledge(rep!, r, id, s, o); knowCache.set(key, k); }
@@ -892,11 +897,35 @@ function renderStats(force = false): void {
   const now = performance.now();
   if (!force && now - lastStats < 250) return;
   lastStats = now;
-  const box = $('statsOverlay');
+  const real = $('statsOverlay');
   // keep the scroll positions across redraws
-  const scMain = box.querySelector('.st-main')?.scrollTop ?? 0, scInfo = box.querySelector('.kl')?.scrollTop ?? null;
-  clear(box);
-  if (isArena(rep)) { renderArenaStats(box, scMain, scInfo); return; }
+  const scMain = real.querySelector('.st-main')?.scrollTop ?? 0, scInfo = real.querySelector('.kl')?.scrollTop ?? null;
+  // built off the page, then only the parts that changed replace the shown ones: a full rebuild several times a second
+  // relaid the whole overlay (tens of ms with a long information list) and stuttered the playback
+  const box = h('div');
+  nextInfo = null;
+  if (isArena(rep)) renderArenaStats(box, scInfo);
+  else renderRoundStats(box, scInfo);
+  patchStats(real, box, scMain, nextInfo);
+}
+/** the information panel the last render built or kept (it is updated in place while it shows the same life / round) */
+let nextInfo: HTMLElement | null = null;
+
+/** put the new table in place of the shown one only if it differs (then its scroll is restored); the info panel stays
+ * when it is the same element */
+function patchStats(real: HTMLElement, next: HTMLElement, scMain: number, info: HTMLElement | null): void {
+  real.classList.toggle('with-info', next.classList.contains('with-info'));
+  const main = next.firstElementChild as HTMLElement;
+  const old = real.querySelector<HTMLElement>(':scope > .st-main');
+  if (!old) real.prepend(main);
+  else if (!old.isEqualNode(main)) { old.replaceWith(main); main.scrollTop = scMain; }
+  const oldInfo = real.querySelector<HTMLElement>(':scope > .st-info');
+  if (oldInfo !== info) { oldInfo?.remove(); if (info) real.append(info); }
+}
+
+/** Tab for Counter-Strike: the round table, the rounds strip, kills, and what a chosen player could know */
+function renderRoundStats(box: HTMLElement, scInfo: number | null): void {
+  if (!rep) return;
   const cur = roundAt(rep, time);
   const sel = statsRound !== null ? rep.rounds[statsRound - 1] ?? cur : cur;
   const isCur = !!sel && sel === cur;
@@ -999,15 +1028,14 @@ function renderStats(force = false): void {
   main.append(h('div', { class: 'muted small', text: t('stats.hint') }));
   box.append(main);
   box.classList.toggle('with-info', infoPlayer !== null && !!sel);
-  if (infoPlayer !== null && sel) box.append(infoPanel(sel, infoPlayer, scInfo));
-  main.scrollTop = scMain;
+  nextInfo = infoPlayer !== null && sel ? infoPanel(sel, infoPlayer, scInfo) : null;
 }
 
 /**
  * Tab for the Quake games: frags, kills by weapon, deaths, suicides, efficiency, armours / mega health / powerups taken,
  * teleports; a click on a player opens what they could know in their current life (spawn to death)
  */
-function renderArenaStats(box: HTMLElement, scMain: number, scInfo: number | null): void {
+function renderArenaStats(box: HTMLElement, scInfo: number | null): void {
   const r = rep!;
   const a = arenaStatsAt(r, time);
   const teams = r.players.some((p) => p.team === 2 || p.team === 3);
@@ -1082,8 +1110,7 @@ function renderArenaStats(box: HTMLElement, scMain: number, scInfo: number | nul
   box.append(main);
   const life = infoPlayer !== null ? lifeAt(r, infoPlayer, time) : null;
   box.classList.toggle('with-info', !!life);
-  if (life && infoPlayer !== null) box.append(infoPanel(life, infoPlayer, scInfo));
-  main.scrollTop = scMain;
+  nextInfo = life && infoPlayer !== null ? infoPanel(life, infoPlayer, scInfo) : null;
 }
 
 /** inventory at a moment (the scoreboard helper reads the global time) */
@@ -1121,8 +1148,14 @@ function knowText(k: Know): Node {
   }
 }
 
-/** sidebar: everything the player could know in the round, past / now / future, with jumps to the moment */
+/** sidebar: everything the player could know in the round, past / now / future, with jumps to the moment. While it shows
+ * the same round / life, player, filters and focus it is the same element, only the states of its rows and the "now" line
+ * move (a rebuild of a long list several times a second made the playback stutter) */
+let infoCache: { key: string; el: HTMLElement; list: HTMLElement; rows: { k: Know; row: HTMLElement }[]; now: HTMLElement; r: Round } | null = null;
 function infoPanel(r: Round, id: number, scroll: number | null): HTMLElement {
+  const focus = shared.infoFocus?.id === id ? shared.infoFocus.k : null;
+  const key = `${rep!.info.duration}:${r.num}:${id}:${[...knowFilter].join()}:${getLang()}:${radar.levelMesh?.kind ?? ''}:${focus ? `${focus.kind}${focus.t}` : ''}`;
+  if (infoCache?.key === key && infoCache.r.end === r.end) { updateInfoRows(infoCache); return infoCache.el; }
   const box = h('aside', { class: 'st-info' });
   const p = rep!.players[id]!;
   const geo = !radar.levelMesh || radar.levelMesh.kind === 'moves' ? t('know.geo.none') : radar.levelMesh.kind === 'mesh' ? t('know.geo.mesh') : t('know.geo.nav');
@@ -1141,28 +1174,45 @@ function infoPanel(r: Round, id: number, scroll: number | null): HTMLElement {
   const list = h('div', { class: 'kl' });
   const all = knowOf(r, id).filter((k) => knowFilter.has(k.kind));
   const base = r.freezeEnd ?? r.start;
-  let nowPlaced = false;
-  const nowLine = () => h('div', { class: 'k-now', text: t('know.now', { c: clock(Math.max(0, time - base)) }) });
-  const inRound = time >= r.start && time <= (r.end ?? Infinity) + 0.5;
-  for (const k of all) {
-    if (!nowPlaced && inRound && k.t > time) { list.append(nowLine()); nowPlaced = true; }
-    const state = k.t > time ? 'future' : k.t1 !== undefined && time <= k.t1 ? 'now' : 'past';
+  const now = h('div', { class: 'k-now' });
+  const rows = all.map((k) => {
     const go = h('button', { class: 'k-go', title: t('know.go.t'), text: '⏵' });
     go.addEventListener('click', (e) => { e.stopPropagation(); jumpTo(id, k); });
-    const row = h('div', { class: `k-row ${state} k-${k.kind}${shared.infoFocus?.k === k ? ' focus' : ''}` },
+    const row = h('div', { class: '' },
       h('span', { class: 'k-t', text: clock(Math.max(0, k.t - base)) }), h('span', { class: 'k-i', text: KNOW_ICON[k.kind] }), h('span', { class: 'k-x' }, knowText(k)), go);
     row.addEventListener('click', () => jumpTo(id, k));
     list.append(row);
-  }
-  if (!nowPlaced && inRound) list.append(nowLine());
+    return { k, row };
+  });
   if (!all.length) list.append(h('div', { class: 'muted', text: t('know.none') }));
   box.append(list);
+  infoCache = { key, el: box, list, rows, now, r };
+  updateInfoRows(infoCache);
   // first open: the "now" line in view; later: where the user scrolled
   requestAnimationFrame(() => {
     if (scroll !== null) list.scrollTop = scroll;
-    else { const n = list.querySelector<HTMLElement>('.k-now'); if (n) list.scrollTop = n.offsetTop - list.offsetTop - list.clientHeight / 2; }
+    else if (now.isConnected) list.scrollTop = now.offsetTop - list.offsetTop - list.clientHeight / 2;
   });
   return box;
+}
+
+/** past / now / future of each row and the "now" line before the first future one; only what changed is touched */
+function updateInfoRows(c: NonNullable<typeof infoCache>): void {
+  const { r, rows, list, now } = c;
+  const focus = shared.infoFocus?.k;
+  const inRound = time >= r.start && time <= (r.end ?? Infinity) + 0.5;
+  let firstFuture: HTMLElement | null = null;
+  for (const { k, row } of rows) {
+    const state = k.t > time ? 'future' : k.t1 !== undefined && time <= k.t1 ? 'now' : 'past';
+    if (state === 'future' && !firstFuture) firstFuture = row;
+    const cls = `k-row ${state} k-${k.kind}${focus === k ? ' focus' : ''}`;
+    if (row.className !== cls) row.className = cls;
+  }
+  if (!inRound) { now.remove(); return; }
+  const txt = t('know.now', { c: clock(Math.max(0, time - (r.freezeEnd ?? r.start))) });
+  if (now.textContent !== txt) now.textContent = txt;
+  if (firstFuture) { if (now.nextSibling !== firstFuture) list.insertBefore(now, firstFuture); }
+  else if (rows.length ? list.lastChild !== now : list.firstChild !== now) { if (rows.length) list.append(now); else list.prepend(now); }
 }
 
 /** go to the moment the information came: follow the player, show it in their view cone */
