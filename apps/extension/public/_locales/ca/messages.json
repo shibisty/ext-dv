@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — demos de CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Reprodueix demos de CS i Quake en 2D/3D: de CS 1.6 a CS2, Quake 1–3, QuakeWorld, Quake Live. Obre .dem, zip, rar i pàgines d'HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Obre Demo Viewer en una pestanya"
+  },
+  "hltvButton": {
+    "message": "▶ Mira a Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Baixa l'arxiu de la demo i obre'l a Demo Viewer (l'extensió)"
+  }
+}

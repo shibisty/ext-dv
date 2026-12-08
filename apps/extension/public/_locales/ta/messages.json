@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS டெமோக்கள் (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "CS, Quake டெமோக்களை 2D/3D-இல் பாருங்கள்: CS 1.6–CS2, Quake 1–3, QuakeWorld, Quake Live. .dem, zip, rar, HLTV-ஐத் திறக்கும்."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "தாவலில் Demo Viewer-ஐத் திற"
+  },
+  "hltvButton": {
+    "message": "▶ Demo Viewer-இல் பார்"
+  },
+  "hltvButtonTip": {
+    "message": "டெமோ காப்பகத்தைப் பதிவிறக்கி Demo Viewer-இல் (நீட்டிப்பு) திற"
+  }
+}

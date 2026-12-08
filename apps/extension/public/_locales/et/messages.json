@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS-i demod (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "CS-i ja Quake'i demode taasesitus 2D/3D-s: CS 1.6 kuni CS2, Quake 1–3, QuakeWorld, Quake Live. Avab .dem, zip, rar ja HLTV lehed."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Ava Demo Viewer vahekaardil"
+  },
+  "hltvButton": {
+    "message": "▶ Vaata Demo Vieweris"
+  },
+  "hltvButtonTip": {
+    "message": "Laadi demoarhiiv alla ja ava see Demo Vieweris (laienduses)"
+  }
+}

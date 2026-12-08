@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS 錄影 (GoldSrc、Source、Source 2)"
+  },
+  "appDesc": {
+    "message": "以 2D/3D 重播 CS 與 Quake 錄影：CS 1.6 至 CS2、Quake 1–3、QuakeWorld、Quake Live。可開啟 .dem、zip、rar 和 HLTV 頁面。"
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "在分頁中開啟 Demo Viewer"
+  },
+  "hltvButton": {
+    "message": "▶ 在 Demo Viewer 中觀看"
+  },
+  "hltvButtonTip": {
+    "message": "下載錄影壓縮檔並在 Demo Viewer（擴充功能）中開啟"
+  }
+}

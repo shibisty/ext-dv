@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — dema CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Odtwarzaj dema CS i Quake w 2D/3D: od CS 1.6 do CS2, Quake 1–3, QuakeWorld, Quake Live. Otwiera .dem, zip, rar i strony HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Otwórz Demo Viewer w karcie"
+  },
+  "hltvButton": {
+    "message": "▶ Oglądaj w Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Pobierz archiwum demo i otwórz je w Demo Viewer (rozszerzeniu)"
+  }
+}

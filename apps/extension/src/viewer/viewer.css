@@ -322,3 +322,10 @@ html.hc .muted,html.hc .hint{color:var(--muted)}
 #tour .tour-step{color:var(--muted);font-size:calc(12px * var(--fs,1))}
 html.hc #tour .tour-hole{box-shadow:0 0 0 9999px rgba(0,0,0,.8)}
 .start-help{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+
+/* Right-to-left languages (Arabic, Persian, Hebrew): the panels and text follow the language, but the map, the 3D view,
+   the timeline and the playback controls keep left-to-right, as time and the arrow keys run that way; numbers and file
+   names stay isolated inside the text */
+html[dir=rtl] #stage, html[dir=rtl] #bottom, html[dir=rtl] #radar, html[dir=rtl] #gl3d { direction: ltr; }
+html[dir=rtl] #stage :is(#hud, #feed, #statsOverlay, #soundLog, #pathPanel) { direction: rtl; }
+html[dir=rtl] .kbd, html[dir=rtl] kbd, html[dir=rtl] code { unicode-bidi: isolate; direction: ltr; }

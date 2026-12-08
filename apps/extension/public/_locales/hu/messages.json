@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS-demók (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "CS- és Quake-demók lejátszása 2D/3D-ben: CS 1.6–CS2, Quake 1–3, QuakeWorld, Quake Live. Megnyit .dem, zip, rar fájlt és HLTV-t."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Demo Viewer megnyitása lapon"
+  },
+  "hltvButton": {
+    "message": "▶ Megtekintés a Demo Viewerben"
+  },
+  "hltvButtonTip": {
+    "message": "A demóarchívum letöltése és megnyitása a Demo Viewerben (a bővítményben)"
+  }
+}

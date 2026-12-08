@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS-demor (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Spela upp CS- och Quake-demor i 2D/3D: CS 1.6 till CS2, Quake 1–3, QuakeWorld, Quake Live. Öppnar .dem, zip, rar och HLTV-sidor."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Öppna Demo Viewer i en flik"
+  },
+  "hltvButton": {
+    "message": "▶ Titta i Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Ladda ned demoarkivet och öppna det i Demo Viewer (tillägget)"
+  }
+}

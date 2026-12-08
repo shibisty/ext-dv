@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — demo CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Main semula demo CS dan Quake dalam 2D/3D: CS 1.6 hingga CS2, Quake 1–3, QuakeWorld, Quake Live. Membuka .dem, zip, rar, laman HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Buka Demo Viewer dalam tab"
+  },
+  "hltvButton": {
+    "message": "▶ Tonton dalam Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Muat turun arkib demo dan bukanya dalam Demo Viewer (sambungan)"
+  }
+}

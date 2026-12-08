@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — demo CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Xem lại demo CS và Quake ở 2D/3D: CS 1.6 đến CS2, Quake 1–3, QuakeWorld, Quake Live. Mở .dem, zip, rar và trang HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Mở Demo Viewer trong thẻ"
+  },
+  "hltvButton": {
+    "message": "▶ Xem trong Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Tải tệp nén demo và mở bằng Demo Viewer (tiện ích)"
+  }
+}

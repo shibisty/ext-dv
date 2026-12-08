@@ -1,8 +1,32 @@
-// Interface languages: English (reference) and Russian. Static text of the pages is marked with data-i (text),
-// data-i-title, data-i-ph (placeholder), data-i-aria; dynamic text goes through t().
+// Interface languages: English (the reference, bundled here) and 53 more (the Chrome Web Store locales), each in
+// locales/<code>.json and loaded on demand (a separate chunk per language). Static text of the pages is marked with data-i
+// (text), data-i-title, data-i-ph (placeholder), data-i-aria; dynamic text goes through t(). Missing keys fall back to
+// English. Arabic, Persian and Hebrew turn the page right-to-left.
 
 export type Dict = Record<string, string>;
-export type Lang = 'en' | 'ru';
+
+/** the Chrome Web Store locales: the interface languages */
+export const LANG_CODES = [
+  'en', 'en_GB', 'en_US', 'ar', 'am', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'es', 'es_419', 'et', 'fa', 'fi', 'fil', 'fr', 'gu',
+  'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'kn', 'ko', 'lt', 'lv', 'ml', 'mr', 'ms', 'nl', 'no', 'pl', 'pt_BR', 'pt_PT', 'ro', 'ru',
+  'sk', 'sl', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh_CN', 'zh_TW',
+] as const;
+export type Lang = (typeof LANG_CODES)[number];
+
+/** each language by its own name */
+export const LANG_NAMES: Record<Lang, string> = {
+  en: 'English', en_GB: 'English (UK)', en_US: 'English (US)', ar: 'العربية', am: 'አማርኛ', bg: 'Български', bn: 'বাংলা',
+  ca: 'Català', cs: 'Čeština', da: 'Dansk', de: 'Deutsch', el: 'Ελληνικά', es: 'Español', es_419: 'Español (Latinoamérica)',
+  et: 'Eesti', fa: 'فارسی', fi: 'Suomi', fil: 'Filipino', fr: 'Français', gu: 'ગુજરાતી', he: 'עברית', hi: 'हिन्दी', hr: 'Hrvatski',
+  hu: 'Magyar', id: 'Bahasa Indonesia', it: 'Italiano', ja: '日本語', kn: 'ಕನ್ನಡ', ko: '한국어', lt: 'Lietuvių', lv: 'Latviešu',
+  ml: 'മലയാളം', mr: 'मराठी', ms: 'Bahasa Melayu', nl: 'Nederlands', no: 'Norsk', pl: 'Polski', pt_BR: 'Português (Brasil)',
+  pt_PT: 'Português (Portugal)', ro: 'Română', ru: 'Русский', sk: 'Slovenčina', sl: 'Slovenščina', sr: 'Српски', sv: 'Svenska',
+  sw: 'Kiswahili', ta: 'தமிழ்', te: 'తెలుగు', th: 'ไทย', tr: 'Türkçe', uk: 'Українська', vi: 'Tiếng Việt', zh_CN: '简体中文',
+  zh_TW: '繁體中文',
+};
+
+/** written right to left */
+export const RTL_LANGS: ReadonlySet<Lang> = new Set<Lang>(['ar', 'fa', 'he']);
 
 const EN: Dict = {
   'app.title': 'Demo Viewer',
@@ -29,7 +53,7 @@ const EN: Dict = {
   'tour.s.open': 'Open a demo', 'tour.s.open.t': 'Open a demo or an archive (.zip, .rar, .gz, .bz2) with this button, Ctrl+O, or by dropping the file on the window. Counter-Strike 1.6, Source, GO and 2, Quake, QuakeWorld, Quake II and Quake III / Live demos are read. On hltv.org a ▶ Watch in Demo Viewer button opens a match demo directly.',
   'tour.s.view': 'What the map shows', 'tour.s.view.t': 'Names, view cones, health, trails, kill lines, grenades and their timers, weapons on the ground, teleporters and shot tracers; map brightness, contrast and marker size.',
   'tour.s.radar': 'Radar image', 'tour.s.radar.t': 'Most maps come with a radar image or a 3D level. For other maps, load the radar image from your game files here.',
-  'tour.s.lang': 'Language and theme', 'tour.s.lang.t': 'English or Russian; the ◐ button next to it switches the light and dark theme.',
+  'tour.s.lang': 'Language and theme', 'tour.s.lang.t': 'The interface in 54 languages; the ◐ button next to it switches the light and dark theme.',
   'tour.s.a11y': 'Accessibility', 'tour.s.a11y.t': 'Text size, high contrast, a readable font, less motion, the keyboard focus, kills read out to screen readers, and the list of keyboard shortcuts. The ? button runs this tour again.',
   'tour.s.players': 'Players', 'tour.s.players.t': 'The scoreboard: health, armour, weapons and money. Click a player to follow them; Ctrl+click two players (or a player and a weapon or the C4) for the fastest route between them.',
   'tour.s.map': 'The map', 'tour.s.map.t': 'Drag to move, wheel to zoom, click a player to follow. Sounds spread as waves to the edge of hearing. F fits the whole map.',
@@ -152,167 +176,47 @@ const EN: Dict = {
   'popup.formats': 'CS 1.6 · CS:S · CS:GO · CS2 · Quake 1–3 · QuakeWorld · Quake Live',
 };
 
-const RU: Dict = {
-  'app.title': 'Demo Viewer',
-  'top.open': 'Открыть демку…', 'top.open.t': 'Открыть демку: .dem, .dm2, .dm_68–.dm_91, .mvd, .qwd или упакованную .zip / .gz / .bz2 (Ctrl+O)',
-  'top.overview': 'Радар карты…', 'top.overview.t': 'Загрузить изображение радара (overview) карты: .png/.jpg/.webp/.bmp, можно вместе с .txt',
-  'a11y.open': 'Специальные возможности', 'a11y.open.t': 'Специальные возможности: размер текста, контраст, шрифт, движение, клавиатура',
-  'a11y.title': 'Специальные возможности', 'a11y.intro': 'Изменения применяются сразу и запоминаются.',
-  'a11y.welcome': 'Добро пожаловать в Demo Viewer', 'a11y.welcome.t': 'Сначала настройте просмотрщик под себя. Всё это можно изменить потом кнопкой Aa в верхней панели. Затем короткий тур покажет, что где.',
-  'a11y.text': 'Размер текста', 'a11y.contrast': 'Высокий контраст', 'a11y.contrast.t': 'Чёрно-белые панели, толстые рамки, жёлтые фокус и выделение; более яркие цвета команд на карте',
-  'a11y.font': 'Удобочитаемый шрифт', 'a11y.font.t': 'Atkinson Hyperlegible или Verdana в панелях и на карте',
-  'a11y.motion': 'Меньше движения', 'a11y.motion.t': 'Без анимаций и плавных переходов, телепорты не вращаются',
-  'a11y.focus': 'Всегда показывать фокус', 'a11y.focus.t': 'Толстая рамка вокруг элемента в фокусе, в том числе после щелчка мышью',
-  'a11y.tab': 'Tab переводит фокус', 'a11y.tab.t': 'Статистика тогда открывается клавишей T вместо Tab',
-  'a11y.announce': 'Озвучивать убийства для экранного диктора', 'a11y.announce.t': 'Убийства зачитываются по ходу воспроизведения',
-  'a11y.more': 'Звуки также рисуются на карте волнами (Вид → Звуки на карте); яркость и контраст карты и размер меток — в меню «Вид».',
-  'a11y.keys': 'Горячие клавиши', 'a11y.reset': 'Сбросить', 'a11y.done': 'Готово', 'a11y.skip': 'Пропустить тур',
-  'a11y.canvas': 'Карта демки: игроки, гранаты и события. Игроки перечислены в левой панели; [ и ] переключают отслеживаемого игрока.',
-  'a11y.timeline': 'Шкала времени: раунды и убийства; ← и → сдвигают на 5 секунд',
-  'keys.play': 'воспроизведение / пауза', 'keys.seek': 'на 5 секунд назад / вперёд', 'keys.round': 'предыдущий / следующий раунд', 'keys.speed': 'быстрее / медленнее',
-  'keys.stats': 'статистика (удерживать; короткое нажатие закрепляет)', 'keys.statsT': 'статистика: открыть / закрыть', 'keys.3d': 'вид сверху / 3D',
-  'keys.xray': 'рентген', 'keys.eyes': 'от первого лица (глаза)', 'keys.cycle': 'предыдущий / следующий игрок', 'keys.free': 'свободная камера (W A S D, Q E)',
-  'keys.fit': 'показать всю карту', 'keys.esc': 'выйти из глаз / свободной камеры / статистики', 'keys.open': 'открыть демку',
-  'tour.start': 'Начать тур', 'tour.back': 'Назад', 'tour.next': 'Далее', 'tour.finish': 'Готово', 'tour.skip': 'Пропустить', 'tour.count': '{n} из {total}',
-  'tour.s.open': 'Открыть демку', 'tour.s.open.t': 'Откройте демку или архив (.zip, .rar, .gz, .bz2) этой кнопкой, сочетанием Ctrl+O или перетащив файл в окно. Читаются демки Counter-Strike 1.6, Source, GO и 2, Quake, QuakeWorld, Quake II и Quake III / Live. На hltv.org кнопка ▶ Watch in Demo Viewer открывает демку матча сразу.',
-  'tour.s.view': 'Что показывает карта', 'tour.s.view.t': 'Имена, конусы обзора, здоровье, следы, линии убийств, гранаты и их таймеры, оружие на земле, телепорты и трассеры выстрелов; яркость и контраст карты, размер меток.',
-  'tour.s.radar': 'Картинка радара', 'tour.s.radar.t': 'Для большинства карт есть картинка радара или 3D-уровень. Для остальных карт картинку радара можно загрузить здесь из файлов игры.',
-  'tour.s.lang': 'Язык и тема', 'tour.s.lang.t': 'Английский или русский; кнопка ◐ рядом переключает светлую и тёмную тему.',
-  'tour.s.a11y': 'Специальные возможности', 'tour.s.a11y.t': 'Размер текста, высокий контраст, удобочитаемый шрифт, меньше движения, фокус клавиатуры, озвучивание убийств для экранного диктора и список горячих клавиш. Кнопка ? запускает этот тур снова.',
-  'tour.s.players': 'Игроки', 'tour.s.players.t': 'Таблица: здоровье, броня, оружие и деньги. Щелчок по игроку — следить за ним; Ctrl+щелчок по двум игрокам (или игроку и оружию либо C4) — самый быстрый путь между ними.',
-  'tour.s.map': 'Карта', 'tour.s.map.t': 'Перетаскивание — сдвиг, колесо — масштаб, щелчок по игроку — следить за ним. Звуки расходятся волнами до границы слышимости. F — показать всю карту.',
-  'tour.s.views': 'Виды', 'tour.s.views.t': 'Сверху или 3D (V), рентген сквозь стены (X), глазами игрока (C; [ и ] меняют игрока), свободная камера (G) и ⊞ — разделить экран на окна, до 12.',
-  'tour.s.events': 'События', 'tour.s.events.t': 'Убийства, все события и чат. Щелчок по событию переносит к этому моменту.',
-  'tour.s.play': 'Воспроизведение', 'tour.s.play.t': 'Пробел — пуск и пауза, ← → — на 5 секунд, Shift+← → — по раундам, + − — скорость. Щелчок по шкале — переход; полоса раундов показывает, кто выиграл каждый.',
-  'tour.s.stats': 'Статистика', 'tour.s.stats.t': 'Удерживайте Tab (или нажмите T) над картой: полная таблица, история раундов и что мог знать любой игрок в этот момент — кого видел и слышал.',
-  'tour.s.end': 'Вот и всё', 'tour.s.end.t': 'Откройте демку, чтобы начать. Эта кнопка покажет тур снова.',
-  'tour.open': 'Пройти тур', 'tour.open.t': 'Тур по окну приложения',
-  'top.theme.t': 'Светлая / тёмная тема', 'top.lang.t': 'Язык интерфейса', 'top.info.t': 'Сведения о демке',
-  'start.head': 'Откройте демку игры',
-  'start.text': 'Перетащите файл демки сюда или нажмите кнопку. Всё обрабатывается локально в браузере.',
-  'start.formats': 'Поддерживаются: CS 1.6 / Half-Life (HLDEMO), CS:S, CS:GO и другие игры Source (HL2DEMO), CS2 (PBDEMS2); Quake (.dem), QuakeWorld (.mvd, .qwd), Quake II (.dm2), Quake III / Team Arena / Quake Live (.dm_68 … .dm_91). Упакованные демки: .zip, .rar (серия HLTV — выбор карты), .gz, .bz2.',
-  'start.button': 'Выбрать демку…',
-  'drop': 'Отпустите демку, чтобы открыть',
-  'progress.read': 'Чтение {name}…', 'progress.unpack': 'Распаковка…', 'progress.parse': 'Разбор: {p} %', 'progress.build': 'Подготовка повтора…',
-  'err.title': 'Не удалось открыть демку', 'err.format': 'Это не известный формат демки (ожидается HLDEMO, HL2DEMO или PBDEMS2).',
-  'err.generic': 'Ошибка: {error}', 'err.archive': 'Архивы 7z здесь не открываются: сначала извлеките .dem (ZIP, RAR, GZ и BZ2 подходят).', 'err.worker': 'Разбор остановился: {error}',
-  'info.title': 'Демка', 'info.map': 'Карта', 'info.game': 'Игра', 'info.server': 'Сервер', 'info.client': 'Записал', 'info.duration': 'Длительность',
-  'info.ticks': 'Тиков', 'info.tickrate': 'Тикрейт', 'info.protocol': 'Протокол', 'info.format': 'Формат', 'info.file': 'Файл', 'info.build': 'Сборка',
-  'info.rounds': 'Раундов', 'info.players': 'Игроков', 'info.warnings': 'Предупреждения', 'info.parsed': 'Разобрано за {s} с',
-  'teams.t': 'Террористы', 'teams.ct': 'Спецназ', 'teams.other': 'Зрители и прочие', 'teams.red': 'Красные', 'teams.blue': 'Синие', 'teams.players': 'Игроки',
-  'score.f': 'Ф', 'score.f.t': 'Фраги (табло: самоубийства и убийства своих отнимают фраг)', 'score.s': 'СУ', 'score.s.t': 'Самоубийства и убийства своих',
-  'score.eff': 'Эфф', 'score.eff.t': 'Эффективность: убийства / (убийства + смерти)',
-  'score.k': 'У', 'score.d': 'С', 'score.a': 'П', 'score.hs': 'ГШ', 'score.k.t': 'Убийства к текущему моменту', 'score.d.t': 'Смерти', 'score.a.t': 'Помощь', 'score.hs.t': 'Убийства в голову',
-  'score.follow.t': 'Щелчок: следить за игроком на радаре; повторный щелчок — перестать. Ctrl+щелчок: выбрать для пути между двумя игроками',
-  'events.title': 'События', 'events.kills': 'Убийства', 'events.all': 'Все', 'events.chat': 'Чат',
-  'events.round': 'Раунд {n}', 'events.none': 'Событий нет',
-  'ev.planted': 'заложил бомбу', 'ev.planted.site': 'заложил бомбу на {site}', 'ev.defused': 'разминировал бомбу', 'ev.exploded': 'Бомба взорвалась',
-  'ev.dropped': 'выбросил бомбу', 'ev.pickup': 'подобрал бомбу', 'ev.begin_plant': 'начал закладку', 'ev.begin_defuse': 'начал разминирование',
-  'ev.connect': 'подключился', 'ev.disconnect': 'отключился', 'ev.team': 'перешёл: {team}',
-  'ev.win.2': 'Победа террористов', 'ev.win.3': 'Победа спецназа', 'ev.win.0': 'Ничья',
-  'reason.bomb_exploded': 'бомба взорвалась', 'reason.bomb_defused': 'бомба разминирована', 'reason.ter_win': 'все противники уничтожены', 'reason.ct_win': 'все противники уничтожены',
-  'reason.target_saved': 'время вышло', 'reason.hostages_rescued': 'заложники спасены', 'reason.hostages_not_rescued': 'заложники не спасены',
-  'reason.t_surrender': 'террористы сдались', 'reason.ct_surrender': 'спецназ сдался', 'reason.draw': 'ничья',
-  'reason.vip_escaped': 'VIP спасён', 'reason.vip_killed': 'VIP убит', 'reason.vip_not_escaped': 'VIP не спасён',
-  'play.play.t': 'Пуск / пауза (Пробел)', 'play.back.t': 'Назад на 5 секунд (←)', 'play.fwd.t': 'Вперёд на 5 секунд (→)',
-  'play.prev.t': 'Предыдущий раунд (Shift+←)', 'play.next.t': 'Следующий раунд (Shift+→)', 'play.speed.t': 'Скорость воспроизведения (+ / −)',
-  'play.round': 'Раунд {n}/{total}', 'play.warmup': 'Разминка', 'play.freeze': 'закупка',
-  'view.menu': 'Вид', 'view.names': 'Имена игроков', 'view.cones': 'Направление взгляда', 'view.trails': 'Следы', 'view.killLines': 'Линии убийств',
-  'view3d.top': 'Сверху', 'view3d.top.t': 'Вид сверху (основной): колесо — масштаб, перетаскивание — сдвиг', 'view3d.3d': '3D',
-  'view3d.3d.t': 'Вид в 3D: перетаскивание — поворот, Shift или правая кнопка — сдвиг, колесо — ближе/дальше (клавиша V — переключить)', 'view3d.reset.t': 'Показать всю карту',
-  'view3d.free': 'Свободная', 'view3d.free.t': 'Свободная камера: полёт где угодно (клавиша G; W A S D — движение, Q / E — вниз / вверх, Shift — быстрее, Alt — медленнее, перетаскивание — обзор, колесо — вперёд / назад; Esc — выйти)',
-  'free.hint': 'WASD — движение · Q/E — вниз/вверх · Shift ×3 · Alt медленно · мышь — обзор · колесо',
-  'view3d.fp': 'Глаза', 'view3d.fp.t': 'От первого лица: что видит выбранный игрок, условно (клавиша C; [ и ] — другие игроки; Esc — выйти). Если игрок не выбран — берётся ближайший', 'fp.pick': 'Сначала выберите игрока: щелчок по нему на радаре или в таблице',
-  'view3d.xray': 'Рентген', 'view3d.xray.t': 'Прозрачные стены в 3D (клавиша X)',
-  'view.xray': '3D: прозрачные стены (рентген, клавиша X)', 'view.capsules': '3D: игроки капсулами размером хитбокса (стоя / присед / прыжок)',
-  'stance.duck': 'присел', 'stance.air': 'в воздухе (прыжок)', 'legend.blind': 'ослеплён: сколько секунд осталось',
-  'blind.t': 'Ослеплён флешкой{by}: осталось {s} с из {d} с', 'ev.blinded': 'ослепил', 'ev.blind.s': 'на {s} с',
-  'path.first': 'Сначала Ctrl+щелчок по игроку: маршрут начинается от игрока', 'path.gone': '{n} сейчас нет на карте',
-  'path.kit': 'набор сапёра', 'path.bomb': 'C4', 'path.c4left': 'До взрыва: {s} с', 'path.c4left.est': 'До взрыва: ≈{s} с (стандартный таймер игры)',
-  'path.def.kit': 'Разминирование с набором: {s} с', 'path.def.pick': 'Набор подобран по пути: разминирование {s} с', 'path.def.nokit': 'Без набора: разминирование {s} с',
-  'path.c4.ok': '{m}: успевает, запас {s} с', 'path.c4.late': '{m}: не успевает на {s} с', 'path.c4.t': 'Добежит за {s} с до взрыва',
-  'path.c4.notplanted': 'Бомба сейчас не заложена',
-  'stats.c4': 'C4 заложена{site}: {s} с', 'stats.c4.est': 'C4 заложена{site}: ≈{s} с', 'stats.c4.dropped': 'C4 на земле', 'stats.c4.carried': 'C4: {n}',
-  'stats.player': 'Игрок', 'stats.hp': 'HP', 'stats.hp.t': 'Здоровье и броня (H — шлем)', 'stats.money': 'Деньги', 'stats.inv': 'Инвентарь',
-  'stats.diff': '+/−', 'stats.diff.t': 'Убийства минус смерти', 'stats.hsp': 'HS%', 'stats.hsp.t': 'Доля убийств в голову',
-  'stats.adr': 'ADR', 'stats.adr.t': 'Средний урон по противникам за раунд', 'stats.ud': 'UD', 'stats.ud.t': 'Урон гранатами и огнём',
-  'stats.ef': 'EF', 'stats.ef.t': 'Ослеплено противников флешками (подсказка: секунды, свои)', 'stats.ef.v': '{s} с слепоты; ослеплено своих: {tm}',
-  'stats.fk': 'FK/FD', 'stats.fk.t': 'Первые убийства / первые смерти в раундах', 'stats.multi': '2K+', 'stats.multi.t': 'Раундов с двумя и более убийствами',
-  'stats.nades': 'Гранаты', 'stats.nades.t': 'Брошено гранат', 'stats.round': 'Раунд', 'stats.round.t': 'В этом раунде: убийства · урон',
-  'stats.state': 'Сейчас', 'stats.dead': 'мёртв', 'stats.blind': 'ослеплён {s}/{d} с', 'stats.teamline': 'живы {a}/{n} · ${m}',
-  'stats.roundkills': 'Убийства в этом раунде', 'stats.hint': 'Держите Tab — посмотреть, короткое нажатие — закрепить. Щелчок по раунду — открыть его (двойной — перейти), по игроку — что он мог знать.',
-  'view.soundViz': 'Звуки на карте: волна до границы слышимости; при слежении — что слышит игрок',
-  'view.teleporters': 'Телепорты и джамп-пады', 'view.tracers': 'Трассеры выстрелов и снаряды',
-  'slog.title': 'Слышит {n}', 'slog.none': 'тихо', 'slog.self': 'сам', 'slog.u': 'ед.', 'slog.muffled': 'приглушённо',
-  'slog.step': 'шаги', 'slog.jump': 'прыжок', 'slog.land': 'приземление', 'slog.bomb': 'C4', 'slog.death': 'смерть', 'slog.shot': 'выстрел', 'slog.misc': 'звук',
-  'slog.front': 'спереди', 'slog.back': 'сзади', 'slog.left': 'слева', 'slog.right': 'справа', 'slog.frontleft': 'спереди слева',
-  'slog.frontright': 'спереди справа', 'slog.backleft': 'сзади слева', 'slog.backright': 'сзади справа', 'slog.above': 'сверху', 'slog.below': 'снизу',
-  'stats.at.end': 'конец раунда ({c})', 'stats.at.future': 'наперёд: конец раунда ({c})', 'stats.current': 'Текущий раунд', 'stats.goround': 'Перейти к раунду',
-  'stats.pin.t': 'Закрепить окно (короткое нажатие Tab — то же; Tab или Esc — закрыть)',
-  'stats.weapon': 'Оружие', 'stats.wkills': 'Убийства: {w}', 'stats.sui.v': 'Самоубийств: {s}, убийств своих: {tk}', 'stats.tele': 'Тел.',
-  'stats.tele.t': 'Пройдено телепортов', 'stats.tele.v': 'Телефрагов: {n}', 'stats.total': 'Команда', 'stats.life': 'жизнь {a}–{b}',
-  'stats.hint.arena': 'Держите Tab — посмотреть, короткое нажатие — закрепить. RA/YA/GA — красная, жёлтая, зелёная броня, MH — мегаздоровье, Q — квад, P — пентаграмма, R — кольцо. Щелчок по игроку — что он мог знать в текущей жизни.',
-  'item.red_armor': 'Красная броня', 'item.yellow_armor': 'Жёлтая броня', 'item.green_armor': 'Зелёная броня', 'item.armor': 'Броня',
-  'item.mega_health': 'Мегаздоровье', 'item.quad': 'Квад', 'item.pentagram': 'Пентаграмма защиты', 'item.ring': 'Кольцо невидимости',
-  'item.invulnerability': 'Неуязвимость', 'item.battle_suit': 'Боевой костюм', 'item.haste': 'Ускорение', 'item.regeneration': 'Регенерация',
-  'item.invisibility': 'Невидимость', 'item.weapon': 'оружие', 'item.health': 'аптечку', 'item.shard': 'осколок брони', 'item.ammo': 'патроны',
-  'item.biosuit': 'Биокостюм', 'item.power_armor': 'Энергоброня', 'item.item': 'предмет', 'item.flight': 'Полёт',
-  'know.open.t': 'Щелчок: что этот игрок мог знать в раунде', 'know.note': 'Оценка при усреднённых настройках: обзор {fov}°, противник замечается до {sight} ед., звуки в пределах слышимости; дым и ослепление скрывают; стены — {geo}.',
-  'know.geo.mesh': 'геометрия карты (BSP)', 'know.geo.nav': 'стены по навигационной сетке (приблизительно)', 'know.geo.none': 'данных карты нет, только расстояние и конус',
-  'know.k.see': 'видел', 'know.k.radar': 'радар', 'know.k.smoke': 'в дыму', 'know.k.hear': 'слышал', 'know.k.blind': 'ослеплён', 'know.k.hurt': 'урон', 'know.k.item': 'предметы', 'know.k.feed': 'килфид', 'know.k.death': 'смерть',
-  'know.see': 'Видел', 'know.smoke': 'за дымом', 'know.radar': 'Радар:', 'know.via': 'заметил', 'know.hear': 'Слышал', 'know.blind': 'Ослеплён флешкой', 'know.hurt': 'Получил {n} урона от',
-  'know.item': 'Увидел', 'know.c4planted': 'заложенную C4', 'know.c4ground': 'C4 на земле', 'know.death': 'Убит', 'know.feed': 'Килфид:',
-  'know.bomb.planted': 'Бомба заложена', 'know.bomb.defused': 'Бомба разминирована', 'know.bomb.exploded': 'Бомба взорвалась',
-  'know.c4snd.c4_plant': 'установку C4', 'know.c4snd.c4_defused': 'разминирование C4', 'know.c4snd.c4_explode': 'взрыв C4',
-  'know.for': '{s} с', 'know.closest': 'ближе всего {d}', 'know.now': 'сейчас · {c}', 'know.none': 'ничего', 'know.go.t': 'Перейти к этому моменту и показать в конусе зрения игрока',
-  'panes.t': 'Сплит-экран: до 12 окон, у каждого свой вид, игрок, рентген и высота', 'panes.add': '+ Окно', 'panes.cols': 'Колонки:', 'panes.one': 'Вернуть одно окно',
-  'panes.count': 'окон: {n} из {max}', 'panes.hint': 'Щелчок по окну делает его активным: клавиши, таблица и кнопки сверху действуют на него. ⚙ слева внизу окна — его настройки.',
-  'pane.menu.t': 'Настройки окна', 'pane.title': 'Окно {n}', 'pane.view': 'Вид', 'pane.follow': 'Игрок', 'pane.nobody': '— никто —', 'pane.xray': 'Рентген', 'pane.mini': 'Миникарта', 'follow.t': 'Следить за игроком в активном окне (щелчок по строке — то же)', 'follow.tab.t': 'Следить за игроком в активном окне',
-  'pane.xray.def': 'как в «Вид»', 'pane.xray.on': 'вкл.', 'pane.xray.off': 'выкл.', 'pane.height': 'Высота', 'pane.col': 'Колонка', 'pane.order': 'Порядок', 'pane.up': 'Выше / раньше', 'pane.down': 'Ниже / позже', 'pane.close': 'Закрыть окно',
-  'fp.none': 'Нет живого игрока, чьими глазами смотреть', 'fp.spec': '☠ {victim} убит — глазами убийцы', 'view.deathCam': 'Глаза: после смерти — взгляд убийцы', 'err.close': 'Закрыть',
-  'maps.title': 'Какую карту?', 'maps.hint': 'В архиве серия: выберите карту (остальные останутся в архиве).', 'maps.cancel': 'Отмена',
-  'hltv.title': 'Демка с HLTV', 'hltv.request': 'Запрашиваю демку у HLTV…', 'hltv.browser': 'Браузер начинает загрузку…',
-  'hltv.download': 'Скачиваю архив: {d} из {t} МБ ({p} %)', 'hltv.download.n': 'Скачиваю архив: {d} МБ',
-  'hltv.perm': 'Архив лежит на {host}. Разрешить расширению скачать его оттуда?', 'hltv.allow': 'Разрешить',
-  'hltv.saved': 'HLTV дал скачать файл только самому браузеру: он сохраняется в папку загрузок. Когда загрузка закончится, перетащите .rar сюда (или выберите через «Открыть демку…»).',
-  'hltv.show': 'Показать в загрузках', 'hltv.cancel': 'Отмена', 'hltv.err': 'Загрузка с HLTV: {error}',
-  'view3d.nogl': 'Не удалось запустить 3D (WebGL)', 'view3d.err': '3D', 'view3d.lost': 'Видеокарта сбросила 3D-контекст — восстанавливаю… (вид сверху работает; если не пройдёт — перезапустите браузер)',
-  'path.title': '{a} → {b}', 'path.swap.t': 'Поменять местами: от второго игрока к первому', 'path.close.t': 'Убрать путь',
-  'path.hint': 'Ctrl+щелчок по следующей точке: игрок (в таблице или на радаре), оружие на земле или C4 — до 4 точек',
-  'path.len': 'Расстояние', 'path.len.v': '{d} ед. (по земле {h}; подъём {up}, спуск {down})', 'path.run': 'Бегом', 'path.walk': 'Шагом (Shift)',
-  'path.speed': '{w}: бег {v} ед./с, шаг {wv} ед./с', 'path.dead': 'Один из игроков сейчас не жив',
-  'path.none': 'Путь между этими местами не найден', 'path.src.grid': 'Проходимая область из файла карты (CS 1.6)',
-  'path.src.areas': 'Навигационная сетка карты (CS2)', 'path.src.moves': 'Данных карты нет: путь проложен по перемещениям игроков в этой демке',
-  'score.unseen': 'Жив, но вне поля зрения записавшего: позиции нет', 'pack.note': 'Карта: файлы {game}', 'pack.exact': 'та же версия', 'pack.game': 'та же игра', 'pack.approx': 'версия может отличаться', 'pack.exact.tip': 'Демка указывает файл карты, и это тот же файл (совпал CRC / MD5)', 'pack.game.tip': 'Файлы карты из той же игры; какая версия карты была в матче, демка не сообщает', 'pack.approx.tip': 'Другая игра или другая версия карты: стены, маршруты и радар могут не совпадать с демкой', 'pack.none': 'Для этой карты нет данных: используется карта перемещений',
-  'view.cutaway': '3D: убирать крыши над выбранным игроком', 'sound.t': 'Звуки игры при проигрывании (вкл./выкл.)', 'sound.vol.t': 'Громкость', 'view.paths': 'Траектории полёта', 'view.timers': 'Таймеры дыма и огня', 'view.items': 'Оружие на земле',
-  'view.mapBright': 'Яркость карты', 'view.mapContrast': 'Контраст карты', 'view.mapSat': 'Цвета карты', 'view.markers': 'Размер меток',
-  'view.contrast': 'Высокий контраст', 'view.contrast.t': 'Притушить карту и сделать её серой, чтобы игроки, гранаты и предметы выделялись', 'view.reset': 'Сбросить',
-  'g.he': 'Осколочная', 'g.flash': 'Световая', 'g.smoke': 'Дымовая', 'g.molotov': 'Молотов', 'g.decoy': 'Ложная',
-  'inv.none': 'в этой демке нет данных об инвентаре', 'inv.kit': 'Набор сапёра', 'inv.armor': 'Бронежилет', 'inv.helmet': 'Бронежилет и шлем',
-  'view.grenades': 'Гранаты', 'view.dead': 'Погибшие', 'view.walkmap': 'Карта перемещений (если нет радара)', 'view.hp': 'Кольца здоровья',
-  'view.fit': 'Вся карта (F)', 'view.fit.t': 'Показать всю карту (двойной щелчок по радару)',
-  'ov.title': 'Радар карты', 'ov.load': 'Загрузить изображение…', 'ov.loadTxt': 'Загрузить .txt…', 'ov.posx': 'pos_x', 'ov.posy': 'pos_y', 'ov.scale': 'scale',
-  'ov.hint': 'CS:GO / CS2: pos_x, pos_y и scale из resource/overviews/<карта>.txt. Для известных карт подставляются сами. Изображение запоминается для этой карты.',
-  'ov.opacity': 'Прозрачность', 'ov.remove': 'Убрать изображение', 'ov.close': 'Закрыть', 'ov.saved': 'Радар для {map} сохранён', 'ov.fit': 'Подогнать под карту перемещений',
-  'misc.unknown': 'неизвестно', 'misc.world': 'мир', 'misc.bot': 'БОТ', 'misc.hltv': 'HLTV / GOTV',
-  'warn.legacy': 'Сущности этой версии Source пока не разбираются: показаны только заголовок демки и шкала времени.',
-  'popup.text': 'Откройте просмотрщик во вкладке и перетащите туда демку.', 'popup.open': 'Открыть Demo Viewer',
-  'popup.formats': 'CS 1.6 · CS:S · CS:GO · CS2 · Quake 1–3 · QuakeWorld · Quake Live',
-};
+/** the loaded dictionaries (English always) */
+export const DICTS: Partial<Record<Lang, Dict>> & { en: Dict } = { en: EN };
+export const LANGS: { id: Lang; title: string }[] = LANG_CODES.map((id) => ({ id, title: LANG_NAMES[id] }));
 
-export const DICTS: Record<Lang, Dict> = { en: EN, ru: RU };
-export const LANGS: { id: Lang; title: string }[] = [{ id: 'en', title: 'English' }, { id: 'ru', title: 'Русский' }];
+// every locales/<code>.json is a chunk of its own, loaded when the language is chosen
+const LOADERS = import.meta.glob<Dict>('./locales/*.json', { import: 'default' });
+
+/** load a language's dictionary (once) */
+export async function loadLang(l: Lang): Promise<Dict> {
+  const have = DICTS[l];
+  if (have) return have;
+  const f = LOADERS[`./locales/${l}.json`];
+  const d = f ? await f() : EN;
+  DICTS[l] = d;
+  return d;
+}
 
 const KEY = 'dv.lang';
 let lang: Lang = 'en';
 const listeners = new Set<() => void>();
+const isLang = (s: string): s is Lang => (LANG_CODES as readonly string[]).includes(s);
 
-/** ru/uk/be → Russian, everything else → English */
+/**
+ * the browser's languages → the closest interface language: exact codes with a region (pt-BR, zh-TW, es-419, en-GB),
+ * Chinese by script or region, Portuguese and Spanish by region, the old codes (iw, in, tl, nb / nn), then the base
+ * language; Belarusian reads Russian; English otherwise
+ */
 export function matchBrowserLang(list: readonly string[]): Lang {
-  for (const l of list) {
-    const c = l.toLowerCase().slice(0, 2);
-    if (c === 'ru' || c === 'uk' || c === 'be') return 'ru';
-    if (c === 'en') return 'en';
+  for (const raw of list) {
+    const parts = raw.replace(/_/g, '-').split('-');
+    const base = (parts[0] ?? '').toLowerCase();
+    const sub = parts.slice(1).map((p) => p.toLowerCase());
+    const region = sub.find((p) => /^([a-z]{2}|\d{3})$/.test(p))?.toUpperCase();
+    if (region && isLang(`${base}_${region}`)) return `${base}_${region}` as Lang;
+    if (base === 'zh') return sub.includes('hant') || ['TW', 'HK', 'MO'].includes(region ?? '') ? 'zh_TW' : 'zh_CN';
+    if (base === 'pt') return region === 'BR' ? 'pt_BR' : 'pt_PT';
+    if (base === 'es') return !region || region === 'ES' ? 'es' : 'es_419';
+    if (base === 'en') return ['GB', 'UK', 'IE', 'AU', 'NZ', 'ZA', 'IN', 'SG', 'HK', 'MT'].includes(region ?? '') ? 'en_GB' : 'en';
+    const alias: Record<string, Lang> = { iw: 'he', in: 'id', tl: 'fil', nb: 'no', nn: 'no', be: 'ru' };
+    if (alias[base]) return alias[base]!;
+    if (isLang(base)) return base;
   }
   return 'en';
 }
@@ -320,24 +224,33 @@ export function matchBrowserLang(list: readonly string[]): Lang {
 export function detectLang(): Lang {
   try {
     const s = localStorage.getItem(KEY);
-    if (s === 'en' || s === 'ru') return s;
+    if (s && isLang(s)) return s;
   } catch { /* storage is not available */ }
   return matchBrowserLang(typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []);
 }
 
 export function getLang(): Lang { return lang; }
 
-export function setLang(l: Lang, save = true): void {
+/** switch the language: its dictionary is loaded first, then the page is relabelled */
+export async function setLang(l: Lang, save = true): Promise<void> {
+  await loadLang(l);
   lang = l;
   if (save) try { localStorage.setItem(KEY, l); } catch { /* ignore */ }
-  if (typeof document !== 'undefined') { document.documentElement.lang = l; applyDom(document); }
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = l.replace('_', '-');
+    document.documentElement.dir = RTL_LANGS.has(l) ? 'rtl' : 'ltr';
+    applyDom(document);
+  }
   for (const f of listeners) f();
 }
+
+/** the language of the browser or the one chosen before, loaded: run before the page is built */
+export function initLang(): Promise<void> { return setLang(detectLang(), false); }
 
 export function onLangChange(f: () => void): void { listeners.add(f); }
 
 export function t(key: string, vars: Record<string, string | number> = {}): string {
-  const s = DICTS[lang][key] ?? DICTS.en[key] ?? key;
+  const s = DICTS[lang]?.[key] ?? EN[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`));
 }
 

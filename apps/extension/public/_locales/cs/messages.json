@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — dema CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Přehrávejte dema CS a Quake ve 2D/3D: CS 1.6 až CS2, Quake 1–3, QuakeWorld, Quake Live. Otevře .dem, zip, rar i stránky HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Otevřít Demo Viewer v kartě"
+  },
+  "hltvButton": {
+    "message": "▶ Sledovat v Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Stáhnout archiv dema a otevřít ho v Demo Viewer (rozšíření)"
+  }
+}

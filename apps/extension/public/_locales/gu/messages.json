@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — CS ડેમો (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "CS અને Quake ડેમો 2D/3D માં જુઓ: CS 1.6 થી CS2, Quake 1–3, QuakeWorld, Quake Live. .dem, zip, rar અને HLTV પેજ ખોલે છે."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "ટૅબમાં Demo Viewer ખોલો"
+  },
+  "hltvButton": {
+    "message": "▶ Demo Viewer માં જુઓ"
+  },
+  "hltvButtonTip": {
+    "message": "ડેમો આર્કાઇવ ડાઉનલોડ કરો અને Demo Viewer (એક્સ્ટેન્શન) માં ખોલો"
+  }
+}

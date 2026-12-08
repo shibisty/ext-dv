@@ -28,7 +28,7 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): t
 | ![Sounds](docs/screenshots/sound.webp) | ![Free camera](docs/screenshots/free.webp) |
 | **Sounds on the map** — waves out to the hearing range, what the followed player hears and from where | **Free camera** — fly through the map with W A S D / Q E |
 | ![Light theme](docs/screenshots/light.webp) | ![High contrast](docs/screenshots/contrast.webp) |
-| **Light and dark themes**, English and Russian | **High contrast**, a readable font and 150 % text (Accessibility) |
+| **Light and dark themes**, the interface in 54 languages | **High contrast**, a readable font and 150 % text (Accessibility) |
 | ![Quake arena](docs/screenshots/quake.webp) | ![Quake statistics](docs/screenshots/quake-stats.webp) |
 | **Quake games** — teleporters with their exits, a player just out of one, shotgun tracers, rockets and nails in flight | **Quake statistics** — frags, kills by weapon, armours / mega health / quad taken, teleports, team totals |
 | ![Quake Live in 3D](docs/screenshots/quake-3d.webp) | ![Accessibility](docs/screenshots/a11y.webp) |
@@ -149,7 +149,14 @@ Demos are read by [gdr — Game Demo Reader](https://github.com/shibisty/gdr): t
 - **Keys:** Space — play / pause, ← / → — 5 s, Shift+← / → — round, + / − — speed, F — whole map, wheel — zoom, drag — pan, click a
   player (radar or table) — follow, V — 3D, X — x-ray, C — eyes, G — free camera, [ / ] — other player, Tab (hold) or T —
   statistics, Ctrl+O — open a demo. The full list is in Accessibility → Keyboard shortcuts.
-- **Languages:** English and Russian (remembered; the browser language by default). **Themes:** light and dark (system by default).
+- **Languages:** the interface in 54 languages, the Chrome Web Store set: Amharic, Arabic, Bengali, Bulgarian, Catalan,
+  Chinese (Simplified and Traditional), Croatian, Czech, Danish, Dutch, English (also UK and US), Estonian, Filipino, Finnish,
+  French, German, Greek, Gujarati, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Kannada, Korean, Latvian,
+  Lithuanian, Malay, Malayalam, Marathi, Norwegian, Persian, Polish, Portuguese (Brazil and Portugal), Romanian, Russian,
+  Serbian, Slovak, Slovenian, Spanish (Spain and Latin America), Swahili, Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian,
+  Vietnamese. The browser language is picked by default and the choice is remembered; Arabic, Persian and Hebrew turn the
+  panels right to left (the map and the timeline stay left to right). Each language is loaded only when chosen. The
+  translations other than English and Russian were machine-made and have not been reviewed by native speakers yet. **Themes:** light and dark (system by default).
 - Parsing runs in a Web Worker with a progress bar; a 260 MB demo (CS:GO, 128 tick) takes ~20 s.
 - **Performance:** time lookups are binary searches (no pass over the demo per frame); the table, the sound log and the HUD are
   rebuilt only on change; the timeline is drawn from a cached layer; the radar background with contrast settings is filtered once

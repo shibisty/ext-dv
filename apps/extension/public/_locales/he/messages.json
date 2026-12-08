@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — דמואים של CS ‏(GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "צפייה חוזרת בדמואים של CS ו-Quake בדו-ממד/תלת-ממד: CS 1.6 עד CS2, Quake 1–3, QuakeWorld, Quake Live. פותח ‎.dem, zip, rar ודפי HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "פתיחת Demo Viewer בכרטיסייה"
+  },
+  "hltvButton": {
+    "message": "▶ צפייה ב-Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "הורדת ארכיון הדמו ופתיחתו ב-Demo Viewer (התוסף)"
+  }
+}

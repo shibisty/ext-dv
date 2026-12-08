@@ -4,7 +4,7 @@ import { weaponKind } from '@gdrjs/all';
 import { PF, frameAt, inventoryAt, teamNameAt, type GrenadeKind, type Replay, type ReplayEvent, type Round, type TeamId } from '@gdrjs/core';
 import { clear, frag, h } from './dom';
 import { clock, gameTitle, teamClass, weaponLabel } from './format';
-import { applyDom, detectLang, getLang, has, LANGS, onLangChange, setLang, t, type Lang } from './i18n';
+import { applyDom, getLang, has, initLang, LANGS, onLangChange, setLang, t, type Lang } from './i18n';
 import { deleteOverview, knownParams, loadOverview, mapKey, parseOverviewTxt, saveOverview, type OverviewParams } from './overview';
 import { DEFAULT_OPTIONS, GRENADE_MARK, Radar, sameTarget, type Hull, type Layer, type PathTarget, type RadarOptions } from './radar';
 import { MAX_PANES, Panes, type Pane, type PaneConf } from './panes';
@@ -102,9 +102,10 @@ $('btnResetView').addEventListener('click', () => setVisual({ mapBright: 100, ma
 // ---------- language and theme ----------
 const langSel = $('lang') as HTMLSelectElement;
 for (const l of LANGS) langSel.append(new Option(l.title, l.id));
-setLang(detectLang(), false);
+// the dictionary of the language is loaded before anything is labelled
+await initLang();
 langSel.value = getLang();
-langSel.addEventListener('change', () => setLang(langSel.value as Lang));
+langSel.addEventListener('change', () => { void setLang(langSel.value as Lang); });
 onLangChange(() => { langSel.value = getLang(); if (rep) { fillInfo(); buildEvents(); updateBoard(true); } updateClock(); });
 $('btnTheme').addEventListener('click', () => toggleTheme());
 onThemeChange(() => { each((r) => r.refreshColors()); timeline.refreshColors(); redraw(); });

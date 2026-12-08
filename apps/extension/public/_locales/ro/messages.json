@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "Demo Viewer — demo-uri CS (GoldSrc, Source, Source 2)"
+  },
+  "appDesc": {
+    "message": "Redă demo-uri CS și Quake în 2D/3D: CS 1.6 până la CS2, Quake 1–3, QuakeWorld, Quake Live. Deschide .dem, zip, rar și pagini HLTV."
+  },
+  "actionTitle": {
+    "message": "Demo Viewer"
+  },
+  "menuOpen": {
+    "message": "Deschide Demo Viewer într-o filă"
+  },
+  "hltvButton": {
+    "message": "▶ Vizionează în Demo Viewer"
+  },
+  "hltvButtonTip": {
+    "message": "Descarcă arhiva demo-ului și deschide-o în Demo Viewer (extensia)"
+  }
+}
